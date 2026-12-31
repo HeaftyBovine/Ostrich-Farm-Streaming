@@ -4,14 +4,12 @@ GitHub builds the Windows program and the installer. Nothing has to be installed
 
 1. Raise `config/version` in `game/project.godot`, for example to `1.0.1`.
 2. Add a part for it at the top of `game/config/changelog.md`. It becomes the release text and the update log in the app.
-3. Commit, then add the tag and push both:
+3. Commit and push it to `main`.
+4. On GitHub: **Actions** > **Build** > **Run workflow** > **Run workflow**. It tests, builds, installs the result on a Windows computer there and tests it again. That takes about 15 minutes.
+5. Under **Releases** there is now a **draft** that only you can see. Download the installer from it and try it.
+6. Open the draft with the pencil and press **Publish release**. From then on, everybody's app offers the new version within a day.
 
-       git commit -am "Ostrich Farm 1.0.1"
-       git tag v1.0.1
-       git push origin main v1.0.1
-
-4. After about ten minutes there is a **draft** under Releases on GitHub. Download the installer from it and try it.
-5. Press **Publish release**. From then on, everybody's app offers the new version within a day.
+Instead of step 4 you can push a tag with the version, such as `v1.0.1`.
 
 A version with a dash, such as `1.0.0-rc.1`, becomes a pre-release. Apps never offer those by themselves.
 

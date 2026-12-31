@@ -251,7 +251,7 @@ A request with `Hold` is remembered by `BehaviorController`. Standing behaviors 
 
 ### Finished program
 
-`tools/release.sh` exports with Godot's release template and .NET, adds the folder `web` and packs installer (NSIS, per user) and .zip. Browsers need the original pages, sounds and fonts, but Godot packs converted ones, so `Release.Shared` finds them in `web`, or in the project when started from the source. A tag builds everything on GitHub, installs it on Windows there and runs the acceptance test in it.
+`tools/release.sh` exports with Godot's release template and .NET, adds the folder `web` and packs installer (NSIS, per user) and .zip. Browsers need the original pages, sounds and fonts, but Godot packs converted ones, so `Release.Shared` finds them in `web`, or in the project when started from the source. The workflow Build, started by hand or by a tag, builds everything on GitHub, installs it on Windows there and runs the acceptance test in it.
 
 ## 7. Scenes and assets
 

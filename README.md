@@ -5,7 +5,7 @@ Made by **TooManyHooks**.
 
 ![The Welcome page](docs/welcome.jpg)
 
-Status: **version 1.0.0-rc.1**, a release candidate. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. See `docs/PHASE_1_REPORT.md`.
+Status: **version 1.0.0-rc.2**, a test version before the first test on a real stream. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. See `docs/PHASE_1_REPORT.md`.
 
 ## Install (Windows 10 or 11, 64-bit)
 
@@ -54,6 +54,9 @@ Control window > **Developer tools** > **Add 50**. Ostriches come in through the
 - **Activity**: **Add column**, then the funnel to choose what it shows. Click its name to rename it, the cross to delete it. Drag the six dots to move it.
 - **Panels**: drag the gaps between navigation, preview, activity and settings to resize them, and double-click a gap for the normal size. Click a heading in the navigation to fold it. Everything is remembered.
 - **Dashboard**: drag the six dots beside a heading to change the order.
+- Click an ostrich in the preview to select it. Pages that ask for a name fill it in and stay open; others lead to **Ostriches**. A double click always does.
+- **App and storage** > **When the farm opens**: whether the broadcast window and the overlay window open by themselves. At first only if they were open last time.
+- **App and storage** > **Performance**: hide the farm preview, and stop measuring time and load. Without preview, broadcast window and OBS source the farm is not drawn at all.
 - **Find a setting** is at the bottom of the navigation.
 - **App and storage** > **Close to system tray**: the close button puts Ostrich Farm next to the clock and everything keeps running. Click the icon, or start Ostrich Farm again, to bring it back.
 - **Scenes** > **Shortcuts**: any key with Ctrl, Alt or Shift for each preset. On Windows they also work while a game is in front.
@@ -68,16 +71,17 @@ Control window > **Developer tools** > **Add 50**. Ostriches come in through the
 
 ## Automatic camera and fence shows
 
-- An ostrich with a nameplate walks in: the camera goes to **Gate** for 8 seconds.
-- Someone subscribes, resubscribes or gifts: the camera goes to **Foreground**, and their ostrich jumps on the front fence for 30 seconds with their message in a speech bubble. One at a time, the others wait in line. Plated arrivals are skipped until the line is empty.
+- An ostrich with a nameplate walks in: the camera goes to **Gate** for 8 seconds. **Events** > **Arrivals** can show everybody instead, and lets the fence wait for them.
+- Someone subscribes, resubscribes or gifts: the camera goes to **Foreground**, and their ostrich jumps on the front fence for 30 seconds with their message in a speech bubble. One at a time, the others wait in line. Arrivals are skipped until the line is empty, unless you choose **Pause and show them**. The time on the fence then stands still, for a minute per turn at most.
 - Afterwards the camera returns to your own view. Move it yourself during a shot and it stays with you.
-- Times, presets, text size, blocked words and tests are under **Events**.
+- **Sound on arrival**, in the same place: one sound for everybody, or a melody for each chatter that is theirs alone. A sound for a single ostrich is under **Ostriches** > **Cosmetics**. It plays in OBS or the overlay window, or from the app itself if neither is open.
+- Times, presets, text size and blocked words are under **Events**, tests under **Developer tools** > **Events**.
 
 - While somebody is on the fence, everyone else and their names fade. How much is under **Events** > **Fade everyone else**.
 
 ## Overlays: alerts over the stream
 
-The **Overlays** page lists what happens for follows, subs, resubs, gifts, bits, raids, channel points, first visits and UFO abductions. Each row has its duration, a test, an on/off switch and **Editor**. Click the row to say when the alert appears. Alerts you added can be deleted; the included ones can only be switched off.
+The **Overlays** page lists what happens for follows, subs, resubs, gifts, bits, raids, channel points, first visits and UFO abductions. Each row has a test, an on/off switch and **Editor**. Click the row to say when the alert appears and how long it stays. Alerts you added can be deleted; the included ones can only be switched off.
 
 The **Editor** holds everything you see and hear:
 
@@ -89,6 +93,8 @@ The **Editor** holds everything you see and hear:
 
 Text can be bold, italic, underlined, raised or lowered, with its own font, size and color for single words. **Capsules** put a text in a speech bubble, cloud, wooden sign, ribbon, comic burst, card, framed board, ticket, or a picture of yours (PNG, SVG). They grow with the text. The **Backdrop** puts one of them behind the whole alert. Drag and resize every part. Add several alerts for one event with a minimum, for example a bigger show for raids from 100 viewers.
 
+**Your own channel point redeems**, the ones you made on Twitch yourself, can be added further down by name or from a list. They are counted, listed under Activity and get an alert each. Nothing on your channel is changed.
+
 Some YouTube videos do not allow playback on other pages; the alert then says so. Alerts for follows need one more Twitch permission, so a sign-in from version 0.7 or earlier has to be repeated once.
 
 ## Only their own words
@@ -98,6 +104,7 @@ An ostrich stands for a real chatter, so it never says anything that chatter did
 ## Worlds
 
 - **Worlds**: 28 looks for the farm, thirteen genres and fifteen holidays. Click a picture to change. Each world has its own transition, and ostriches carry on through it.
+- **When the farm opens** on the same page: start in the world used last, or always in one you choose.
 - **Worlds** > **Game Link**: tie an `.exe` to a world. Pick a running program, browse for the file, or type its name, choose a world, and press **Add program**. The world comes when the program runs and your own returns when it closes. If several are open, the one in front decides.
 - **Worlds** > **Light**: time of day and day length. Only shown in worlds that do not bring their own light.
 - **Pizza Town**: choose the toppings of its pizza signs under **Worlds** > **Signs** > **Toppings**, for one sign or all of them.
@@ -113,6 +120,7 @@ Shown automatically: what the viewer chose, else Broadcaster, else Moderator, el
 - Two can be unlocked with channel points: Neon Nights and Royal Gold.
 - Raids take the ten raid designs in turn. Everyone from one raid gets the same one, with the raiding channel's name.
 - Try it: **Developer tools** > **Simulated raid**.
+- **Events** > **Arrivals** > **Give out raid plates automatically** switches them off.
 - Switches are on **Dashboard** > **Nameplates**. Designs, names, colours and prices are in `game/config/nameplates.json` and `game/assets/nameplates` (640x192 PNG).
 - Photograph them all with `<godot.exe> --path game -- --nameplate-sheet=C:\temp\plates.png`
 
@@ -120,6 +128,7 @@ Shown automatically: what the viewer chose, else Broadcaster, else Moderator, el
 
 - **Ostriches** page: find any chatter, in the farm or not, and change colours, size, cosmetics, personality and statistics.
 - **Redeems** page: the rewards, the look of all ostriches, a tester, and recent redemptions. One ostrich can have its own look under **Ostriches** > **Cosmetics**.
+- **Build a look** on the Redeems page puts together a look, five colors, a size and a height and sells it as a reward. **New color for my ostrich** and **New size for my ostrich** let the viewer type it; they are switched off at first. Typing "normal" brings back what the ostrich was born with.
 - Items, rewards and costs are in `game/config/cosmetics.json`. New item: add a `.glb` bound to the ostrich skeleton in `game/assets/models/cosmetics` and one line in that file.
 - Every item can be photographed with `<godot.exe> --path game -- --cosmetic-sheet=C:\temp\items`
 

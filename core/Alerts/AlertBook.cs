@@ -36,6 +36,8 @@ public sealed record Alert
     public int Min { get; init; }
     /// <summary>Only for this channel point reward. Empty for every reward.</summary>
     public string Reward { get; init; } = "";
+    /// <summary>Only for the reward with this title, which the streamer made on Twitch. Empty when it does not matter.</summary>
+    public string OwnReward { get; init; } = "";
     /// <summary>A file, or the name of an included sound such as "builtin:fanfare". Empty for silence.</summary>
     public string Sound { get; init; } = ""; public float SoundVolume { get; init; } = 0.8f;
     /// <summary>A file, a YouTube link or a direct link to a video, sound or picture.</summary>
@@ -161,5 +163,5 @@ public sealed class AlertBook
         b ??= new(); float w = C(b.W, 0.03f, 1.5f, 0.4f), h = C(b.H, 0.03f, 1.5f, 0.2f);
         return b with { W = w, H = h, X = C(b.X, -w + 0.02f, 0.98f, 0), Y = C(b.Y, -h + 0.02f, 0.98f, 0), Size = C(b.Size, 8, 400, 60), Outline = C(b.Outline, 0, 40, 0), BackOpacity = C(b.BackOpacity, 0, 1, 0.75f), Color = Hex(b.Color, "#ffffff"), OutlineColor = Hex(b.OutlineColor, "#14181a"), Back = Hex(b.Back, ""), Text = Shorten(b.Text ?? ""), Font = b.Font ?? "", Edge = Hex(b.Edge, "#2a2521"), EdgeWidth = C(b.EdgeWidth, 0, 30, 5), CapsuleFile = (b.CapsuleFile ?? "").Trim(), Capsule = b.Capsule == Capsule.Own || Capsule.Get(b.Capsule ?? "") != null ? b.Capsule! : "" };
     }
-    private static Alert Tidy(Alert a) => Alert.Parts.Aggregate(a with { Name = (a.Name ?? "").Trim(), Sound = a.Sound ?? "", Media = (a.Media ?? "").Trim(), Picture = (a.Picture ?? "").Trim(), Reward = a.Reward ?? "", SoundVolume = C(a.SoundVolume, 0, 1, 0.8f), MediaVolume = C(a.MediaVolume, 0, 1, 0.5f), MediaStart = C(a.MediaStart, 0, 86400, 0), Seconds = C(a.Seconds, 1, 600, 9), MaxSeconds = C(a.MaxSeconds, 1, 3600, 60) }, (x, p) => x.With(p, Tidy(x[p])));
+    private static Alert Tidy(Alert a) => Alert.Parts.Aggregate(a with { Name = (a.Name ?? "").Trim(), Sound = a.Sound ?? "", Media = (a.Media ?? "").Trim(), Picture = (a.Picture ?? "").Trim(), Reward = a.OwnReward is { Length: > 0 } ? "" : a.Reward ?? "", OwnReward = (a.OwnReward ?? "").Trim(), SoundVolume = C(a.SoundVolume, 0, 1, 0.8f), MediaVolume = C(a.MediaVolume, 0, 1, 0.5f), MediaStart = C(a.MediaStart, 0, 86400, 0), Seconds = C(a.Seconds, 1, 600, 9), MaxSeconds = C(a.MaxSeconds, 1, 3600, 60) }, (x, p) => x.With(p, Tidy(x[p])));
 }

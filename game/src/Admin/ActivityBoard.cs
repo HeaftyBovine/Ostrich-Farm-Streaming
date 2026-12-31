@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OstrichFarm.Core.Alerts;
 using OstrichFarm.Core.Config;
 using OstrichFarm.Core.Events;
 using OstrichFarm.Core.Simulation;
@@ -9,13 +10,13 @@ using OstrichFarm.Game.Systems;
 
 namespace OstrichFarm.Game.Admin;
 
-public enum ActivityKind { Arrivals, Departures, Chat, Subs, Raids, Points, Bans, Behavior, Worlds, Problems }
+public enum ActivityKind { Arrivals, Departures, Chat, Subs, Raids, Points, Bans, Behavior, Worlds, Problems, Events }
 
 /// <summary>Everything that happens, in columns the streamer names, fills and removes.</summary>
 public sealed partial class ActivityBoard : VBoxContainer
 {
     private const int Keep = 600, MaxColumns = 6;
-    public static readonly (ActivityKind Kind, string Name)[] Kinds = [(ActivityKind.Chat, "Chat messages"), (ActivityKind.Subs, "Subs, resubs and gifts"), (ActivityKind.Points, "Channel points"), (ActivityKind.Raids, "Raids"), (ActivityKind.Bans, "Bans and abductions"), (ActivityKind.Arrivals, "Arrivals"), (ActivityKind.Departures, "Departures"), (ActivityKind.Behavior, "What ostriches do"), (ActivityKind.Worlds, "Worlds"), (ActivityKind.Problems, "Problems")];
+    public static readonly (ActivityKind Kind, string Name)[] Kinds = [(ActivityKind.Chat, "Chat messages"), (ActivityKind.Subs, "Subs, resubs and gifts"), (ActivityKind.Events, "Follows, bits and other events"), (ActivityKind.Points, "Channel points"), (ActivityKind.Raids, "Raids"), (ActivityKind.Bans, "Bans and abductions"), (ActivityKind.Arrivals, "Arrivals"), (ActivityKind.Departures, "Departures"), (ActivityKind.Behavior, "What ostriches do"), (ActivityKind.Worlds, "Worlds"), (ActivityKind.Problems, "Problems")];
     private sealed record Entry(string Time, ActivityKind Kind, string Who, string Text, Color? Color);
     private sealed class Column { public required ActivityColumn Config; public required RichTextLabel Feed; public required Button Filter; public required Control Root; public int Shown; }
 
@@ -31,11 +32,17 @@ public sealed partial class ActivityBoard : VBoxContainer
         b.Subscribe<ViewerChatted>(e => Log(ActivityKind.Chat, e.Viewer.DisplayName, SpeechText.Clean(e.Text, 300, s.Settings.Current.Events.BlockedWords), Ui.Text));
         b.Subscribe<OstrichSpawned>(e => Log(ActivityKind.Arrivals, e.DisplayName, e.IsNew ? "arrived for the first time" : "is back", good)); b.Subscribe<SpawnDeferred>(e => Log(ActivityKind.Arrivals, e.DisplayName, $"is waiting to enter ({e.Reason})", dim));
         b.Subscribe<OstrichLeft>(e => Log(ActivityKind.Departures, e.DisplayName, $"is leaving ({e.Reason})", dim)); b.Subscribe<CelebrationOnStage>(e => Log(ActivityKind.Subs, e.DisplayName, e.Title + (e.Message == "" ? "" : $" \"{e.Message}\""), gold));
-        b.Subscribe<RaidStarted>(e => Log(ActivityKind.Raids, e.RaiderName, $"raids with {e.Viewers} viewers: {e.PlateName}", gold)); b.Subscribe<RewardResolved>(e => Log(ActivityKind.Points, "", e.Message + (e.Accepted ? "" : " (refund)"), e.Accepted ? gold : bad));
+        b.Subscribe<RaidStarted>(e => Log(ActivityKind.Raids, e.RaiderName, $"raids with {e.Viewers} viewers{(e.PlateName == "" ? "" : ": " + e.PlateName)}", gold)); b.Subscribe<RewardResolved>(e => Log(ActivityKind.Points, "", e.Message + (e.Accepted ? "" : " (refund)"), e.Accepted ? gold : bad));
         b.Subscribe<ViewerBanned>(e => Log(ActivityKind.Bans, e.Viewer.DisplayName, e.Permanent ? "was banned" : "was timed out", bad)); b.Subscribe<ViewerUnbanned>(e => Log(ActivityKind.Bans, e.Viewer.DisplayName, "may come back", good)); b.Subscribe<OstrichAbducted>(e => Log(ActivityKind.Bans, e.DisplayName, "is being abducted by a UFO", bad));
         b.Subscribe<WorldChanged>(e => Log(ActivityKind.Worlds, "", e.Name + (e.Reason == "" ? "" : $" ({e.Reason})"), null)); b.Subscribe<NavigationRecovered>(e => Log(ActivityKind.Problems, e.DisplayName, $"was stuck: {e.Method}", bad));
         b.Subscribe<BehaviorChanged>(e => { if (e.BehaviorId is "dance" or "chase" or "dust_bathe" or "visit" or "kick" or "sprint" or "lurk" or "fence_show" or "roof_show") Log(ActivityKind.Behavior, e.DisplayName, e.BehaviorId.Replace('_', ' '), dim); });
         b.Subscribe<RoofReached>(e => Log(ActivityKind.Points, e.DisplayName, "stands on the barn", gold)); b.Subscribe<SessionReset>(e => Log(ActivityKind.Departures, "", $"New session. {e.Left} went home.", gold)); b.Subscribe<OtherRewardRedeemed>(e => Log(ActivityKind.Points, e.Viewer.DisplayName, $"redeemed {SpeechText.Clean(e.Title, 60, "")}" + (e.Input == "" ? "" : $": {SpeechText.Clean(e.Input, 200, s.Settings.Current.Events.BlockedWords)}"), gold));
+        string Said(string t) => t.Trim() == "" ? "" : $": {SpeechText.Clean(t, 200, s.Settings.Current.Events.BlockedWords)}";
+        b.Subscribe<FollowReceived>(e => Log(ActivityKind.Events, e.Viewer.DisplayName, "follows", gold)); b.Subscribe<CheerReceived>(e => Log(ActivityKind.Events, e.Viewer.DisplayName, $"cheers {AlertFacts.Count(e.Bits, "bit", "bits")}{Said(e.Message)}", gold));
+        // Subs with a turn on the fence are listed when they get there. This is the moment they happen.
+        b.Subscribe<SubscriptionReceived>(e => { if (e.Origin != EventOrigin.Administrator) Log(ActivityKind.Events, e.Viewer.UserId == "" ? "Somebody" : e.Viewer.DisplayName, CelebrationDirector.Title(e).TrimEnd('!'), gold); }); b.Subscribe<AnonymousGift>(e => Log(ActivityKind.Events, "Somebody", $"gifts {AlertFacts.Count(e.Count, "sub", "subs")}", gold));
+        b.Subscribe<StreamChanged>(e => Log(ActivityKind.Events, "", e.Live ? "Your stream has started." : "Your stream has ended.", good)); b.Subscribe<CelebrationStarted>(e => Log(ActivityKind.Events, s.Simulation.Get(e.ViewerId)?.Profile.DisplayName ?? "Somebody", "is on the way to the fence", dim)); b.Subscribe<CelebrationEnded>(e => Log(ActivityKind.Events, s.Simulation.Get(e.ViewerId)?.Profile.DisplayName ?? "Somebody", "has left the fence", dim));
+        s.Alerts.Director.Started += p => { if (!p.Held) Log(ActivityKind.Events, "", $"Alert shown: {p.Alert.Name}{(p.Facts.Viewer is { } v ? $", for {v.DisplayName}" : "")}", dim); }; s.Alerts.Director.Skipped += t => Log(ActivityKind.Events, "", $"Alert not shown. {t}", bad);
         s.Yard.Yard.Broke += o => Log(ActivityKind.Behavior, "", o.Type == "fence" ? $"{s.Yard.VehicleName} broke a fence" : $"{s.Yard.VehicleName} knocked something over", dim);
         s.Yard.Yard.Bumped += (id, _) => { if (s.Simulation.Get(id) is { } o) Log(ActivityKind.Behavior, o.Profile.DisplayName, "was bumped", dim); };
         GameLog.Added += e => { if (e.Level != LogLevel.Info) _problems.Enqueue($"{e.Source}: {e.Message}"); };
@@ -43,6 +50,8 @@ public sealed partial class ActivityBoard : VBoxContainer
     }
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _problems = new();
 
+    /// <summary>For the acceptance test.</summary>
+    public bool Lists(ActivityKind kind, string who, string text) => _all.Any(e => e.Kind == kind && e.Who == who && e.Text.Contains(text));
     public void Log(ActivityKind kind, string who, string text, Color? color)
     {
         _all.Add(new Entry(DateTime.Now.ToString("HH:mm"), kind, who, text, color)); if (_all.Count > Keep) { _all.RemoveAt(0); _dropped++; } _dirty = true;

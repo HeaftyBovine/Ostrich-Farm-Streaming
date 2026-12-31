@@ -23,6 +23,9 @@ public sealed partial class BroadcastOutput : Node
     /// <summary>The picture already has its colours multiplied by its transparency, so it must be drawn accordingly or soft edges turn dark.</summary>
     public static readonly CanvasItemMaterial SeeThroughView = new() { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha };
     public bool IsOpen => _window.Visible;
+    /// <summary>Off while nobody looks: no preview, no window and no browser source. Everything goes on, only the picture is not made.</summary>
+    public bool Drawing { get => _drawing; set { if (value == _drawing) return; _drawing = value; Stage.RenderTargetUpdateMode = Picture.RenderTargetUpdateMode = value ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled; } }
+    private bool _drawing = true;
     public Vector2I WindowSize => _window.Size;
     public event Action? VisibilityChanged;
 
@@ -45,7 +48,7 @@ public sealed partial class BroadcastOutput : Node
         _window.WindowInput += OnInput;
         settings.Changed += Apply;
         Apply();
-        if (b.OpenOnStart) Open();
+        if (b.OpensNow && !Args.Has("smoke-test")) Open();
     }
 
     public void Open()

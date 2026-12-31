@@ -3,6 +3,14 @@ namespace OstrichFarm.Core.Config;
 public enum PopulationPolicy { ReplaceLeastActive, Queue, SleepersThenLeastActive, SleepersThenQueue }
 public enum RoofStay { UntilNext, ForTime, UntilEnd }
 public enum ChatStay { ForTime, UntilNext }
+/// <summary>Whether a window opens with the farm. AsLeft: only if it was open last time.</summary>
+public enum WindowStart { AsLeft, Always, Never }
+/// <summary>Whose arrival the camera shows.</summary>
+public enum GateGuests { WithPlate, Everybody }
+/// <summary>What happens to arrivals while somebody is on the fence or in line for it.</summary>
+public enum GateDuringShow { Skip, PauseShow }
+/// <summary>Own: a melody for every chatter that is theirs alone.</summary>
+public enum EntrySound { Off, Same, Own }
 
 /// <summary>User-tunable settings. Defaults ship in settings.default.json; changes are saved in the database.</summary>
 public sealed class GameSettings
@@ -44,6 +52,8 @@ public sealed class GameSettings
         int I(string n, int v, int lo, int hi) { int c = Math.Clamp(v, lo, hi); if (c != v) fixes.Add(n); return c; }
         float F(string n, float v, float lo, float hi) { float c = float.IsFinite(v) ? Math.Clamp(v, lo, hi) : lo; if (c != v) fixes.Add(n); return c; }
         var b = Broadcast; var p = Population; var q = Performance; var s = Storage;
+        // The broadcast window used to open by itself for everybody, so only an "off" there was a choice. For the overlay window it was the other way round.
+        if (b.OpenOnStart is { } bo) { if (!bo) b.Start = WindowStart.Never; b.OpenOnStart = null; } if (Alerts.OpenOnStart is { } ao) { if (ao) Alerts.Start = WindowStart.Always; Alerts.OpenOnStart = null; }
         b.Width = I("broadcast.width", b.Width, 320, 3840); b.Height = I("broadcast.height", b.Height, 180, 2160);
         b.FrameRate = I("broadcast.frameRate", b.FrameRate, 10, 240);
         p.MaxActive = I("population.maxActive", p.MaxActive, 1, 300);
@@ -67,6 +77,7 @@ public sealed class GameSettings
         Nameplates.RaidWindowMinutes = F("nameplates.raidWindowMinutes", Nameplates.RaidWindowMinutes, 0, 120);
         var e = Events;
         e.GateSeconds = F("events.gateSeconds", e.GateSeconds, 1, 120); e.GatePause = F("events.gatePause", e.GatePause, 0, 600);
+        e.EntryVolume = F("events.entryVolume", e.EntryVolume, 0, 1); e.EntryFile ??= ""; Worlds.Start ??= "";
         e.FenceSeconds = F("events.fenceSeconds", e.FenceSeconds, 3, 600);
         e.MessageLength = I("events.messageLength", e.MessageLength, 0, 500); e.BubbleTextSize = F("events.bubbleTextSize", e.BubbleTextSize, 0.5f, 2.5f);
         Worlds.TransitionSeconds = F("worlds.transitionSeconds", Worlds.TransitionSeconds, 1, 15); Worlds.Delay = F("worlds.delay", Worlds.Delay, 0, 60); Worlds.Rules ??= new(); (Worlds.Pizza ??= new()).Normalize(); Activity.Columns ??= new(); foreach (var col in Activity.Columns) for (int i = 0; i < col.Kinds.Count; i++) if (col.Kinds[i] == "Vehicle") col.Kinds[i] = "Behavior"; if (Activity.Columns.Count > 6) { Activity.Columns.RemoveRange(6, Activity.Columns.Count - 6); fixes.Add("activity.columns"); } Hotkeys.Cameras ??= new(); Vehicle.TopSpeed = F("vehicle.topSpeed", Vehicle.TopSpeed, 2, 20); Vehicle.Bump = F("vehicle.bump", Vehicle.Bump, 0, 2); e.SpotlightFade = F("events.spotlightFade", e.SpotlightFade, 0, 1); q.WeatherAmount = F("performance.weatherAmount", q.WeatherAmount, 0, 2);
@@ -84,7 +95,10 @@ public sealed class GameSettings
     }
 }
 
-public sealed class BroadcastSettings { /** <summary>A plain color behind the transparent picture for programs that cannot use transparency, such as "#00ff00". Empty for none.</summary> */ public string KeyColor { get; set; } = ""; public int Width { get; set; } = 1920; public int Height { get; set; } = 1080; public int FrameRate { get; set; } = 60; public bool Borderless { get; set; } public bool Fullscreen { get; set; } public bool Transparent { get; set; } public bool OpenOnStart { get; set; } = true; }
+public sealed class BroadcastSettings { /** <summary>A plain color behind the transparent picture for programs that cannot use transparency, such as "#00ff00". Empty for none.</summary> */ public string KeyColor { get; set; } = ""; public int Width { get; set; } = 1920; public int Height { get; set; } = 1080; public int FrameRate { get; set; } = 60; public bool Borderless { get; set; } public bool Fullscreen { get; set; } public bool Transparent { get; set; } public WindowStart Start { get; set; } public bool WasOpen { get; set; }
+    /// <summary>Up to 1.0.0-rc.1, where it was on without anybody choosing it. Converted by Normalize.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public bool? OpenOnStart { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool OpensNow => Start == WindowStart.Always || Start == WindowStart.AsLeft && WasOpen; }
 public sealed class PopulationSettings { public int MaxActive { get; set; } = 50; public PopulationPolicy WhenFull { get; set; } = PopulationPolicy.SleepersThenLeastActive; public float InactiveMinutes { get; set; } = 0; /** <summary>Lies down in the barn after this long without a message. 0: never.</summary> */ public float BedMinutes { get; set; } = 0; }
 /// <summary>The show on top of the barn.</summary>
 public sealed class RoofSettings { public RoofStay Stay { get; set; } = RoofStay.UntilNext; public float Seconds { get; set; } = 120; public bool Camera { get; set; } = true; public string Preset { get; set; } = "Barn yard"; public float CameraSeconds { get; set; } = 6; }
@@ -95,16 +109,19 @@ public sealed class SessionSettings { public int CheckMinutes { get; set; } = 1;
 public sealed class PerformanceSettings { public float RenderScale { get; set; } = 1; public int ShadowQuality { get; set; } = 2; public int AntiAliasing { get; set; } = 1; public float GrassDensity { get; set; } = 1; public float AiUpdatesPerMinute { get; set; } = 300;
     /// <summary>Settings saved before 0.6.0. Converted by Normalize.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public float? AiUpdatesPerSecond { get; set; }
-    public int PathRequestsPerFrame { get; set; } = 4; public float FullAnimationDistance { get; set; } = 30; public float WeatherAmount { get; set; } = 1; }
+    public int PathRequestsPerFrame { get; set; } = 4; public float FullAnimationDistance { get; set; } = 30; /** <summary>Keeps the history for the page Timing and load.</summary> */ public bool Measure { get; set; } = true; public float WeatherAmount { get; set; } = 1; }
 public sealed class NameplateSettings { public bool Visible { get; set; } = true; public int FontSize { get; set; } = 36; /** <summary>How deep into the farm names are shown: 0 only on the fence, 1 everybody, even in a crowd.</summary> */ public float Range { get; set; } = 0.9f;
     /// <summary>Metres, in settings saved before 1.0. Converted by Normalize.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public float? MaxDistance { get; set; }
-    public bool ShowPlates { get; set; } = true; public bool ShowCaptions { get; set; } = true; public bool FirstTimePlates { get; set; } = true; public bool KeepRaidPlates { get; set; } = true; public float RaidWindowMinutes { get; set; } = 10; }
+    public bool ShowPlates { get; set; } = true; public bool ShowCaptions { get; set; } = true; public bool FirstTimePlates { get; set; } = true; /** <summary>Whoever arrives with a raid gets its plate.</summary> */ public bool RaidPlates { get; set; } = true; public bool KeepRaidPlates { get; set; } = true; public float RaidWindowMinutes { get; set; } = 10; }
 public sealed class WorldRule { /** <summary>Where the program is, if it was chosen as a file.</summary> */ public string Path { get; set; } = ""; public string Program { get; set; } = ""; public string World { get; set; } = "farm"; public bool Enabled { get; set; } = true; }
-public sealed class WorldSettings { public string Current { get; set; } = "farm"; public bool AutoSwitch { get; set; } = true; public List<WorldRule> Rules { get; set; } = new(); public float Delay { get; set; } = 3; public float TransitionSeconds { get; set; } = 3.5f; public PizzaSettings Pizza { get; set; } = new(); }
+public sealed class WorldSettings { /** <summary>The world every farm opens in. Empty: the last one used.</summary> */ public string Start { get; set; } = ""; public string Current { get; set; } = "farm"; public bool AutoSwitch { get; set; } = true; public List<WorldRule> Rules { get; set; } = new(); public float Delay { get; set; } = 3; public float TransitionSeconds { get; set; } = 3.5f; public PizzaSettings Pizza { get; set; } = new(); }
 public sealed class EventSettings
 {
-    public bool GateCamera { get; set; } = true; public string GatePreset { get; set; } = "Gate"; public float GateSeconds { get; set; } = 8; public float GatePause { get; set; }
+    public bool GateCamera { get; set; } = true; public string GatePreset { get; set; } = "Gate"; public float GateSeconds { get; set; } = 8; public float GatePause { get; set; } public GateGuests GateFor { get; set; } public GateDuringShow GateDuring { get; set; }
+    /// <summary>The camera shows everybody who comes in, whatever else is going on.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool AlwaysShowArrivals { get => GateCamera && GateFor == GateGuests.Everybody && GateDuring == GateDuringShow.PauseShow && GatePause == 0; set { if (value) (GateCamera, GateFor, GateDuring, GatePause) = (true, GateGuests.Everybody, GateDuringShow.PauseShow, 0); else (GateFor, GateDuring) = (GateGuests.WithPlate, GateDuringShow.Skip); } }
+    public EntrySound EntrySound { get; set; } public string EntryFile { get; set; } = "builtin:chime"; public float EntryVolume { get; set; } = 0.6f; public bool EntryOnlyPlates { get; set; }
     public bool FenceShow { get; set; } = true; public bool FenceCamera { get; set; } = true; public string FencePreset { get; set; } = "Foreground"; public float FenceSeconds { get; set; } = 30;
     public int MessageLength { get; set; } = 200; public float BubbleTextSize { get; set; } = 1; public string BlockedWords { get; set; } = ""; public float SpotlightFade { get; set; } = 0.55f;
     /// <summary>A turn to show the outfit whenever the ostrich on the fence has nothing to say.</summary>
@@ -159,7 +176,7 @@ public sealed class SourceSettings
 /// <summary>Sizes of the parts of the control window in pixels. 0 means automatic.</summary>
 /// <summary>Skip: a version the streamer does not want to be asked about again.</summary>
 public sealed class UpdateSettings { public bool Check { get; set; } = true; public string Skip { get; set; } = ""; }
-public sealed class LayoutSettings { /** <summary>Order of the parts of the dashboard, by title. Those not listed keep their place at the end.</summary> */ public List<string> Dashboard { get; set; } = new(); public float Navigation { get; set; } public float Settings { get; set; } public float Preview { get; set; } public List<string> Closed { get; set; } = new(); public bool CloseToTray { get; set; } }
+public sealed class LayoutSettings { /** <summary>Order of the parts of the dashboard, by title. Those not listed keep their place at the end.</summary> */ public List<string> Dashboard { get; set; } = new(); public float Navigation { get; set; } public float Settings { get; set; } public float Preview { get; set; } public List<string> Closed { get; set; } = new(); /** <summary>No picture of the farm in the control window. It is then only drawn for the broadcast window and OBS.</summary> */ public bool HidePreview { get; set; } public bool CloseToTray { get; set; } }
 public enum OverlayScenery { FrontFence, Nothing, Everything }
 /// <summary>The view for the bottom edge of a stream. Active follows the camera preset in use.</summary>
 public sealed class OverlaySettings { public bool Active { get; set; } /** <summary>1 shows the whole width of the farm. 2 makes the ostriches twice as large.</summary> */ public float Size { get; set; } = 1; public OverlayScenery Scenery { get; set; } public bool Shadows { get; set; } = true; }
@@ -167,7 +184,10 @@ public sealed class OverlaySettings { public bool Active { get; set; } /** <summ
 public sealed class AlertSettings
 {
     public bool Enabled { get; set; } = true; public int Port { get; set; } = 47820; public int Width { get; set; } = 1920; public int Height { get; set; } = 1080; public float Volume { get; set; } = 1; public float Pause { get; set; } = 1;
-    public string Background { get; set; } = "#101314"; public bool OpenOnStart { get; set; }
+    public string Background { get; set; } = "#101314"; public WindowStart Start { get; set; } public bool WasOpen { get; set; }
+    /// <summary>Up to 1.0.0-rc.1. Converted by Normalize.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public bool? OpenOnStart { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool OpensNow => Start == WindowStart.Always || Start == WindowStart.AsLeft && WasOpen;
 }
 public sealed class StorageSettings { public float AutosaveSeconds { get; set; } = 30; public int BackupsToKeep { get; set; } = 7; }
 public sealed class CameraSettings { public bool Locked { get; set; } public float MoveSpeed { get; set; } = 8; public float LookSensitivity { get; set; } = 0.2f; public float TransitionSeconds { get; set; } = 1.2f; }

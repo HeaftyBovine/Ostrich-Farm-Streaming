@@ -11,7 +11,7 @@ public sealed partial class ShowsPage : Page
 {
     public override string Title => "Events";
     private EventSettings E() => S.Settings.Current.Events;
-    protected override void Build() => Parts(_ => true, ("Fence", Fence), ("Barn", Barn), ("Bubbles", Bubbles), ("Arrivals", Arrivals), ("Bans", Bans), ("Test", Test));
+    protected override void Build() => Parts(_ => true, ("Fence", Fence), ("Barn", Barn), ("Bubbles", Bubbles), ("Arrivals", Arrivals), ("Bans", Bans));
 
     private void Preset(string label, Func<string> get, Action<EventSettings, string> set)
         {
@@ -56,34 +56,26 @@ public sealed partial class ShowsPage : Page
 
     private void Arrivals()
     {
-        Section("Arrivals with a nameplate");
-        Toggle("Move the camera", () => E().GateCamera, v => S.Settings.Change(s => s.Events.GateCamera = v)); Preset("Camera preset", () => E().GatePreset, (e, v) => e.GatePreset = v);
+        Section("Camera at the gate"); Toggle("Always show everybody who enters", () => E().AlwaysShowArrivals, v => S.Settings.Change(s => s.Events.AlwaysShowArrivals = v), "Sets everything below: with or without a nameplate, and also while somebody is on the fence.");
+        Toggle("Move the camera", () => E().GateCamera, v => S.Settings.Change(s => s.Events.GateCamera = v)); Choice("For", ["Only with a nameplate", "Every ostrich"], () => (int)E().GateFor, v => S.Settings.Change(s => s.Events.GateFor = (GateGuests)v));
+        Choice("During a turn on the fence", ["Skip arrivals", "Pause and show them"], () => (int)E().GateDuring, v => S.Settings.Change(s => s.Events.GateDuring = (GateDuringShow)v)); Preset("Camera preset", () => E().GatePreset, (e, v) => e.GatePreset = v);
         Number("Stay for", 1, 120, 1, () => E().GateSeconds, v => S.Settings.Change(s => s.Events.GateSeconds = (float)v), "s"); Number("Then leave the camera alone for", 0, 600, 5, () => E().GatePause, v => S.Settings.Change(s => s.Events.GatePause = (float)v), "s");
-        Note("Arrivals are skipped while an ostrich is on the fence or waiting for it. Afterwards the camera returns to your own view. If you move it yourself during a shot, it stays with you.");
-        Section("Raids");
-        Number("New chatters count as raiders for", 0, 120, 1, () => S.Settings.Current.Nameplates.RaidWindowMinutes, v => S.Settings.Change(s => s.Nameplates.RaidWindowMinutes = (float)v), "min");
+        var during = Add(Ui.Note("")); OnRefresh(() => during.Text = (E().GateDuring == GateDuringShow.Skip ? "Nobody is shown at the gate while an ostrich is on the fence or in line for it." : "The time on the fence stands still while the camera is at the gate, for up to a minute per turn. After that, arrivals are skipped until the next one is up.") + " Afterwards the camera returns to where it was. If you move it yourself during a shot, it stays with you.");
+        Section("Sound on arrival"); Choice("Play", ["No sound", "One for everybody", "A melody for each"], () => (int)E().EntrySound, v => S.Settings.Change(s => s.Events.EntrySound = (EntrySound)v));
+        var all = Add(new VBoxContainer()); var outer = BeginGroup(all); var one = Add(new AlertForms.Source("sound", "Link to a sound file", [Core.Alerts.MediaKind.Audio], () => E().EntryFile, v => S.Settings.Change(s => s.Events.EntryFile = v), x => Core.Alerts.MediaLink.For(Core.Alerts.MediaKind.Audio, x), () => "", Systems.AlertHost.Sounds)); EndGroup(outer);
+        Slider("Volume", 0, 100, 1, () => E().EntryVolume * 100, v => S.Settings.Change(s => s.Events.EntryVolume = (float)v / 100), "%"); Toggle("Only with a nameplate", () => E().EntryOnlyPlates, v => S.Settings.Change(s => s.Events.EntryOnlyPlates = v)); var heard = Ui.Note(""); int turn = 0;
+        Buttons(("Listen", () => { string x = E().EntrySound == EntrySound.Same ? E().EntryFile : Core.Alerts.Jingle.For("listen" + turn++); heard.Text = S.Alerts.PlayEntry(x) ?? ""; heard.Visible = heard.Text != ""; })); Add(heard); heard.Visible = false; OnRefresh(() => { all.Visible = E().EntrySound == EntrySound.Same; one.Sync("entry"); });
+        Note("The melody is made from the chatter's Twitch account, so everybody has a different one and keeps it. You can give somebody a sound of their own under Ostriches, Cosmetics. It plays in OBS or the overlay window, or from Ostrich Farm itself if neither is open. When many arrive at once, only the first few are heard.");
+        Section("Raids"); Toggle("Give out raid plates automatically", () => S.Settings.Current.Nameplates.RaidPlates, v => S.Settings.Change(s => s.Nameplates.RaidPlates = v), "When off, raiders come in without a plate, and plates from earlier raids are not shown by themselves.");
+        var plates = Add(new VBoxContainer()); var old = BeginGroup(plates); Number("New chatters count as raiders for", 0, 120, 1, () => S.Settings.Current.Nameplates.RaidWindowMinutes, v => S.Settings.Change(s => s.Nameplates.RaidWindowMinutes = (float)v), "min");
         Toggle("Keep raid plates on later streams", () => S.Settings.Current.Nameplates.KeepRaidPlates, v => S.Settings.Change(s => s.Nameplates.KeepRaidPlates = v));
-        Note("Twitch does not say who came with a raid, only how many. Chatters who are new to the stream after a raid get its plate, up to that number.");
+        Note("Twitch does not say who came with a raid, only how many. Chatters who are new to the stream after a raid get its plate, up to that number."); EndGroup(old); OnRefresh(() => plates.Visible = S.Settings.Current.Nameplates.RaidPlates);
     }
+
+    public override bool Takes(string viewerId, string name) => Part == BansPart; public const int ArrivalsPart = 3, BansPart = 4;
 
     private void Bans()
     {
         Section("Bans and timeouts"); Note("When you or a moderator bans a chatter on Twitch, a UFO picks up their ostrich by itself. It stays away until the ban is lifted."); Toggle("Timeouts too", () => S.Settings.Current.Twitch.UfoOnTimeout, v => S.Settings.Change(s => s.Twitch.UfoOnTimeout = v), "The ostrich may return when the timeout is over."); Buttons(("Test on the selected ostrich", () => { if (S.Flock.SelectedId is { } id && S.Simulation.Get(id) is { } o) S.Abductions.Take(new Core.Events.ViewerRef(id, o.Profile.DisplayName), false); }));
-    }
-
-    private void Test()
-    {
-        Section("Test"); var who = Add(new LineEdit { PlaceholderText = "Chatter (empty: the selected ostrich)", MaxLength = 25 });
-        var row = Add(new HBoxContainer()); var kind = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill }; foreach (var k in new[] { "Subscribes", "Resubscribes", "Gifts subs" }) kind.AddItem(k); row.AddChild(kind); var count = new SpinBox { MinValue = 1, MaxValue = 500, Value = 5, TooltipText = "Months or number of gifts" }; row.AddChild(count);
-        var text = Add(new LineEdit { PlaceholderText = "Message", MaxLength = 500 }); var info = Ui.Note("");
-        Buttons(("Send", () =>
-        {
-            var name = who.Text.Trim(); Core.Events.ViewerRef v; var known = name == "" ? (S.Flock.SelectedId is { } id ? S.Simulation.Get(id) : null) : S.Simulation.Flock.FirstOrDefault(o => o.Profile.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (known != null) v = new(known.Id, known.Profile.DisplayName); else if (name != "") v = new("sim:named:" + name.ToLowerInvariant(), name); else { info.Text = "Enter a name or select an ostrich first."; return; }
-            info.Text = ""; S.Audience.Subscribe(v, (Core.Events.SubscriptionKind)kind.Selected, (int)count.Value, v.UserId.StartsWith("sim:") ? text.Text : ""); if (!v.UserId.StartsWith("sim:") && text.Text.Trim() != "") info.Text = "Sent without the message. A real chatter's ostrich only says what they wrote themselves.";
-        }), ("Five at once", () => { for (int i = 0; i < 5; i++) S.Audience.Subscribe(S.Audience.Named(i), (Core.Events.SubscriptionKind)(i % 3), 2 + i * 3, i == 3 ? "" : "Test message " + (i + 1)); }));
-        Add(info); Section("In progress"); var list = Add(Ui.Note(""));
-        OnLive(() => list.Text = S.Celebrations.Shows.Count == 0 ? "Nothing right now." : string.Join("\n", S.Celebrations.Shows.Take(15).Select(x => $"{x.Event.Viewer.DisplayName}: {x.Stage switch { Core.Simulation.CelebrationDirector.Stage.Waiting => "waiting", Core.Simulation.CelebrationDirector.Stage.OnTheWay => "on the way", _ => "on the fence" }}")));
-        Buttons(("Stop all", () => S.Celebrations.Cancel()));
     }
 }

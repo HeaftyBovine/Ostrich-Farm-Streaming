@@ -33,6 +33,12 @@ public static partial class AlertForms
         o.ItemSelected += i => { if (get() is { } a) save(i < shown.Count ? a with { Length = AlertLength.Seconds, Seconds = shown[(int)i] } : a with { Length = AlertLength.UntilSoundEnds }); }; Sync(); return (o, Sync);
     }
 
+    /// <summary>The window for choosing a sound file.</summary>
+    public static FileDialog SoundFile(Control owner, Action<string> set)
+    {
+        var d = new FileDialog { FileMode = FileDialog.FileModeEnum.OpenFile, Access = FileDialog.AccessEnum.Filesystem, UseNativeDialog = true, Title = "Choose a sound", Filters = [string.Join(", ", MediaLink.Extensions([MediaKind.Audio]).Select(x => "*" + x)) + " ; Sounds"] }; d.FileSelected += p => set(p); owner.AddChild(d, false, Node.InternalMode.Back); return d;
+    }
+
     /// <summary>One way to choose sound, picture and video, with one button per choice: nothing, something included, a file, or a link.</summary>
     public sealed partial class Source : VBoxContainer
     {

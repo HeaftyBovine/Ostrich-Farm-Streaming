@@ -23,6 +23,7 @@ function connect() {
     else if (m.type === 'sound') { soundOn = m.on; if (current) volumes(); }
     else if (m.type === 'play') play(m);
     else if (m.type === 'stop') stop(m.now);
+    else if (m.type === 'entry') entry(m);
     else if (m.type === 'close' && !inObs) window.close();
   };
   // Ostrich Farm may be closed and started again while OBS keeps running.
@@ -116,6 +117,13 @@ function start(a, e, volume, what) {
   e.play().catch(x => { if (a !== current || x.name === 'AbortError') return; if (x.name === 'NotAllowedError') { problem(a, 'The browser holds back sound until you click once in the overlay window.'); addEventListener('pointerdown', () => { if (a === current) e.play(); }, { once: true }); } });
 }
 function sound(a) { const e = new Audio(a.sound); start(a, e, a.soundVolume, 'sound'); }
+
+/** Somebody walks in. Plays beside whatever else is going on. */
+function entry(m) {
+  if (!soundOn) return; const e = new Audio(m.source); e.volume = Math.min(1, m.volume * settings.volume);
+  const failed = text => tell({ type: 'problem', id: -1, text }); e.onerror = () => failed('The file or link does not work.');
+  e.play().catch(x => { if (x.name === 'NotAllowedError') failed('The browser holds back sound until you click once in the overlay window.'); });
+}
 
 function media(a) {
   const m = a.media, from = m.start + (a.elapsed || 0);

@@ -114,6 +114,16 @@ public sealed class TwitchConnection : IDisposable
         return new LiveInfo(false);
     }
 
+    /// <summary>The titles of all channel point rewards that were not made by this app. Only reads. Throws when Twitch gives no answer.</summary>
+    public async Task<List<string>> AskOwnRewards(CancellationToken ct)
+    {
+        if (_settings().ClientId.Trim() == "" || !Login.HasToken) throw new TwitchException("Sign in with Twitch first, or type the name of the reward.");
+        string id = (Account ??= await Login.Validate(ct)).UserId; var (status, b) = await Api(HttpMethod.Get, $"/channel_points/custom_rewards?broadcaster_id={id}", null, ct); if (status == HttpStatusCode.Forbidden) throw new TwitchException("Channel points need a Twitch Affiliate or Partner channel.");
+        if (status != HttpStatusCode.OK || b.ValueKind != JsonValueKind.Object || !b.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) throw new TwitchException($"Twitch did not send your rewards ({(int)status}).");
+        var ours = _rewards.All.Select(r => r.TwitchId).OfType<string>().ToHashSet(); string T(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+        return data.EnumerateArray().Where(e => !ours.Contains(T(e, "id")) && T(e, "title") != "").Select(e => T(e, "title")).Order(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     // ---- Live events -----------------------------------------------------------------------------
 
     private async Task Session(Action connected, CancellationToken ct)
@@ -264,7 +274,9 @@ public sealed class TwitchConnection : IDisposable
         RewardKind.ChooseItem => $"Type the name of the {(r.Slot?.ToString().ToLowerInvariant() ?? "cosmetic")} your ostrich should get. It keeps it for good.", RewardKind.RandomItem => "Your ostrich gets a random item it does not have yet.", RewardKind.Item => "Your ostrich gets this item for good.",
         RewardKind.Nameplate => "Your ostrich gets this nameplate for good.", RewardKind.Fence => r.AskText ? "Your ostrich jumps on the fence and says what you type here." : "Your ostrich jumps on the fence and gets the spotlight.",
         RewardKind.Roof => "Your ostrich climbs on top of the barn.", RewardKind.World => r.World == "" ? "Type the name of a world, for example Western, Pirate Cove or Zoo." : r.World == "random" ? "Brings a random world." : "Changes the world.",
-        RewardKind.Look => r.Look == "" ? "Type a look for your ostrich, for example Gold, Skeleton or Hologram. Type Normal to change back." : "Changes the look of your ostrich.", _ => r.Hold ? "Your ostrich does this until it has something else to do." : "Your ostrich does this for a while.",
+        RewardKind.Look => r.Look == "" ? "Type a look for your ostrich, for example Gold, Skeleton or Hologram. Type Normal to change back." : "Changes the look of your ostrich.",
+        RewardKind.Color => r.Color == "" ? "Type a color for your ostrich, for example red, turquoise or #7d4fb0. Type normal to change back." : "Your ostrich gets random new colors.",
+        RewardKind.Size => r.Size switch { "" => "Type a size for your ostrich: tiny, small, big, giant, tall or short. Type normal to change back.", "random" => "Your ostrich gets a random size.", "normal" => "Your ostrich gets its first size back.", var s => $"Your ostrich gets {s}." }, RewardKind.Build => "Your ostrich gets this look.", _ => r.Hold ? "Your ostrich does this until it has something else to do." : "Your ostrich does this for a while.",
     };
 
     public void Dispose() { _disposed = true; Stop(); _http.Dispose(); }

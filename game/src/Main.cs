@@ -20,13 +20,13 @@ namespace OstrichFarm.Game;
 
 /// <summary>Everything a page or tool may need. Created once by Main.</summary>
 public sealed record Services(EventBus Bus, Database Database, SettingsService Settings, BehaviorCatalog Behaviors, ProfileFactory Profiles, FarmSimulation Simulation,
-    FarmScene Scene, CameraRig Camera, BroadcastOutput Output, FlockView Flock, SimulatedAudience Audience, NavigationDebugView NavDebug, AssetLibrary Assets, CosmeticsService Cosmetics, NameplateService Nameplates, CelebrationDirector Celebrations, CameraCues Cues, WorldDirector Worlds, RewardBook Rewards, TextBook Texts, TwitchConnection Twitch, Abductions Abductions, LurkCommand Lurk, VehicleYard Yard, AlertHost Alerts, SignBoard Signs, CameraHotkeys Hotkeys, FarmSources Sources, TrayIcon Tray, StreamWatch Live, StreamSession Session, RoofDirector Roof, RewardActions Actions, ChatBubbles Chat, BubbleLayer Bubbles, LookRewards Looks) { public Diagnostics Diagnostics { get; } = new(); }
+    FarmScene Scene, CameraRig Camera, BroadcastOutput Output, FlockView Flock, SimulatedAudience Audience, NavigationDebugView NavDebug, AssetLibrary Assets, CosmeticsService Cosmetics, NameplateService Nameplates, CelebrationDirector Celebrations, CameraCues Cues, WorldDirector Worlds, RewardBook Rewards, TextBook Texts, TwitchConnection Twitch, Abductions Abductions, LurkCommand Lurk, VehicleYard Yard, AlertHost Alerts, SignBoard Signs, CameraHotkeys Hotkeys, FarmSources Sources, TrayIcon Tray, StreamWatch Live, StreamSession Session, RoofDirector Roof, RewardActions Actions, ChatBubbles Chat, BubbleLayer Bubbles, LookRewards Looks, EntrySounds Entries, OwnRedeems Own) { public Diagnostics Diagnostics { get; } = new(); }
 
 /// <summary>Composition root: the only place that knows every subsystem. Subsystems talk through the event bus.</summary>
 public sealed partial class Main : Node
 {
     private Services? _s; private Base? _base; private Node? _farm; private AdminPanel? _admin; private WelcomeScreen? _welcome; private readonly List<Action> _forget = new();
-    private double _autosave, _simMs, _syncIn; private bool _backedUp, _opening, _quitAfter; private string? _cue;
+    private double _autosave, _simMs, _syncIn, _look; private bool _backedUp, _opening, _quitAfter; private string? _cue;
 
     public double SimulationMs => _simMs;
     public AdminPanel? Admin => _admin;
@@ -67,11 +67,11 @@ public sealed partial class Main : Node
     }
 
     /// <summary>What the welcome screen needs, and what outlives a farm: saved data, the Twitch account and the addresses for OBS.</summary>
-    private sealed record Base(EventBus Bus, Database Database, SettingsService Settings, BehaviorCatalog Behaviors, WorldCatalog Worlds, CosmeticCatalog Cosmetics, NameplateCatalog Plates, RewardBook Rewards, TextBook Texts, AlertBook Alerts, TwitchConnection Twitch, StreamWatch Live, PageServer Pages, TrayIcon Tray);
+    private sealed record Base(EventBus Bus, Database Database, SettingsService Settings, BehaviorCatalog Behaviors, WorldCatalog Worlds, CosmeticCatalog Cosmetics, NameplateCatalog Plates, RewardBook Rewards, TextBook Texts, AlertBook Alerts, TwitchConnection Twitch, StreamWatch Live, PageServer Pages, TrayIcon Tray, OwnRedeems Own);
 
     private void Start()
     {
-        Diagnostics.Step("Engine"); GetWindow().Title = "Ostrich Farm Control"; GetWindow().MinSize = new Vector2I(1260, 640); GetViewport().Disable3D = true; bool test = Args.Has("smoke-test");
+        Diagnostics.Step("Engine"); GetWindow().Title = "Ostrich Farm Control"; GetWindow().MinSize = new Vector2I(1080, 480); GetViewport().Disable3D = true; bool test = Args.Has("smoke-test");
         string dbPath = Args.Value("database") ?? Path.Combine(OS.GetUserDataDir(), "ostrich-farm.db"); if (!test && TrayIcon.AlreadyRunning(dbPath)) { GetTree().Quit(); return; }
         var behaviors = BehaviorCatalog.Load(ReadConfig("behaviors.json")); var worlds = WorldCatalog.Load(ReadConfig("worlds.json")); var items = CosmeticCatalog.Load(ReadConfig("cosmetics.json")); var plates = NameplateCatalog.Load(ReadConfig("nameplates.json")); var actions = RewardFile.Load(ReadConfig("rewards.json"));
         if (items.Rewards.Select(r => r.Id).Concat(plates.Rewards.Select(r => r.Id)).Concat(actions.Select(r => r.Id)).GroupBy(x => x).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new ConfigException($"the reward id '{twice.Key}' is used more than once in cosmetics.json, nameplates.json and rewards.json");
@@ -86,11 +86,12 @@ public sealed partial class Main : Node
         Diagnostics.Step("Database"); var bus = new EventBus { OnHandlerError = (e, ev) => GameLog.Error("Events", $"{ev.GetType().Name}: {e}") };
         var twitch = new TwitchConnection(bus, () => settings.Current.Twitch, rewards, WindowsVault.ForThisComputer(OS.GetUserDataDir()), m => GameLog.Info("Twitch", m), StandIn()); rewards.Changed += _ => _syncIn = 1.5; bus.Subscribe<RewardLinked>(e => { if (rewards.Get(e.RewardId) is { } r) rewards.Save(r with { TwitchId = e.TwitchId }); });
         var live = new StreamWatch(bus, twitch.AskLive, () => !test && settings.Current.Twitch.ClientId.Trim() != "" && twitch.Login.HasToken, () => settings.Current.Session.CheckMinutes);
+        var own = new OwnRedeems(bus); Restore(db, "own_redeems", own.Read); own.Changed += json => db.SetSetting("own_redeems", json);
         var pages = new PageServer(settings, AlertHost.Asset); var tray = new TrayIcon(); AddChild(tray); tray.Setup(settings, () => Shutdown(0));
-        _base = new Base(bus, db, settings, behaviors, worlds, items, plates, rewards, texts, book, twitch, live, pages, tray);
+        _base = new Base(bus, db, settings, behaviors, worlds, items, plates, rewards, texts, book, twitch, live, pages, tray, own);
         live.WentLive += i => _s?.Session.WentLive(i); live.Ended += () => { if (_s != null && settings.Current.Session.CloseWhenOffline) CloseFarm("Your stream has ended. Everyone went home."); };
         twitch.SignedIn += a => bus.Post(new AccountKnown(a.Login)); bus.Subscribe<AccountKnown>(e => { if (!settings.Current.Twitch.OwnListed.Equals(e.Login, StringComparison.OrdinalIgnoreCase)) settings.Change(s => s.Twitch.ListOwn(e.Login)); });
-        Updates = new OstrichFarm.Core.App.UpdateCheck(OstrichFarm.Core.App.AppVersion.Parse(Release.Version) ?? throw new ConfigException("the version in project.godot cannot be read"), Release.Info.Repository, Path.Combine(OS.GetUserDataDir(), "updates"), () => !test && settings.Current.Updates.Check, () => settings.Current.Updates.Skip, m => GameLog.Info("Updates", m), null, int.TryParse(Args.Value("update-stand-in"), out int own) ? $"http://127.0.0.1:{own}" : null);
+        Updates = new OstrichFarm.Core.App.UpdateCheck(OstrichFarm.Core.App.AppVersion.Parse(Release.Version) ?? throw new ConfigException("the version in project.godot cannot be read"), Release.Info.Repository, Path.Combine(OS.GetUserDataDir(), "updates"), () => !test && settings.Current.Updates.Check, () => settings.Current.Updates.Skip, m => GameLog.Info("Updates", m), null, int.TryParse(Args.Value("update-stand-in"), out int near) ? $"http://127.0.0.1:{near}" : null);
         // The welcome screen only draws when something on it changes.
         _welcome = new WelcomeScreen(); AddChild(_welcome); _welcome.Setup(settings, twitch, live, Updates, OpenFarm); Rest(true); Diagnostics.Step("Welcome screen");
         GameLog.Info("Startup", $"Ostrich Farm {ProjectSettings.GetSetting("application/config/version")} on Godot {Engine.GetVersionInfo()["string"]}, {RenderingServer.GetVideoAdapterName()}");
@@ -108,7 +109,8 @@ public sealed partial class Main : Node
         try
         {
             var (bus, db, settings, rewards) = (k.Bus, k.Database, k.Settings, k.Rewards); async System.Threading.Tasks.Task Say(string text) { _welcome!.Busy(text); for (int i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
-            _forget.Clear(); _forget.AddRange([settings.Scope(), rewards.Scope(), k.Texts.Scope(), k.Alerts.Scope(), k.Pages.Scope(), Fonts.Scope(), GameLog.Scope(), Ui.Scope(), bus.Scope().Dispose]);
+            _forget.Clear(); _forget.AddRange([settings.Scope(), rewards.Scope(), k.Texts.Scope(), k.Alerts.Scope(), k.Own.Scope(), k.Pages.Scope(), Fonts.Scope(), GameLog.Scope(), Ui.Scope(), bus.Scope().Dispose]);
+            if (settings.Current.Worlds.Start is { Length: > 0 } first && k.Worlds.Get(first) != null) settings.Change(s => s.Worlds.Current = first);
             await Say("Building the world"); var root = _farm = new Node { Name = "Farm" }; AddChild(root);
             var palettes = PaletteCatalog.Load(ReadConfig("palettes.json")); var props = PropCatalog.Load(ReadConfig("props.json")); var config = SceneConfig.Load(ReadConfig("scenes/farm.json"), "scenes/farm.json"); Diagnostics.Step("Scene file");
             var output = new BroadcastOutput(); root.AddChild(output); output.Setup(settings); output.Stage.OwnWorld3D = true; var assets = new AssetLibrary(props);
@@ -123,16 +125,17 @@ public sealed partial class Main : Node
             var audience = new SimulatedAudience(); root.AddChild(audience); audience.Setup(bus); var director = new WorldDirector(); output.Picture.AddChild(director); director.Setup(k.Worlds, bus, scene, settings, shows);
             var yard = new VehicleYard(); output.Stage.AddChild(yard); yard.Setup(scene, assets, settings, sim, shows); var signs = new SignBoard(); output.Stage.AddChild(signs); signs.Setup(k.Texts, scene, yard);
             var abductions = new Abductions(bus, sim, shows, settings.Current, roof); var ufo = new UfoView(); output.Stage.AddChild(ufo); ufo.Setup(abductions, assets);
-            var looks = new LookRewards(bus, sim, db, db, rewards, shows, new(k.Worlds.Worlds.Select(w => new Choosable(w.Id, w.Name)).ToList(), OstrichStyles.All.Select(l => new Choosable(l.Id, l.Name)).ToList(), () => director.Current.Id, () => director.Next != null, director.Choose)); var actions = new RewardActions(bus, sim, db, rewards, shows, roof); var lurk = new LurkCommand(bus, sim); var chat = new ChatBubbles(bus, sim, shows, settings.Current, roof); var hotkeys = new CameraHotkeys(); root.AddChild(hotkeys); hotkeys.Setup(settings, camera); output.KeyInput += e => hotkeys.Handle(e);
+            var looks = new LookRewards(bus, sim, db, db, rewards, shows, new(k.Worlds.Worlds.Select(w => new Choosable(w.Id, w.Name)).ToList(), OstrichStyles.All.Select(l => new Choosable(l.Id, l.Name)).ToList(), () => director.Current.Id, () => director.Next != null, director.Choose, profiles)); var actions = new RewardActions(bus, sim, db, rewards, shows, roof); var lurk = new LurkCommand(bus, sim); var chat = new ChatBubbles(bus, sim, shows, settings.Current, roof); var hotkeys = new CameraHotkeys(); root.AddChild(hotkeys); hotkeys.Setup(settings, camera); output.KeyInput += e => hotkeys.Handle(e);
             var session = new StreamSession(bus, sim, () => db.GetSetting("session"), json => db.SetSetting("session", json), since => db.PresentSince(since, settings.Current.Population.MaxActive)); Diagnostics.Step("Ostriches and vehicle");
 
             var alerts = new AlertHost(); root.AddChild(alerts); alerts.Setup(bus, settings, k.Alerts, sim, db, profiles, flock, assets, k.Cosmetics, id => rewards.Get(id)?.Title, k.Pages);
+            var entries = new EntrySounds(bus, sim, nameplates, settings.Current); entries.Play += x => { if (alerts.PlayEntry(x) is { } no) GameLog.Warn("Sounds", no); };
             var sources = new FarmSources(); root.AddChild(sources); sources.Setup(bus, settings, output, alerts, scene, flock, camera, chat);
             var filter = new PictureFilter(); output.Picture.AddChild(filter); output.Picture.MoveChild(filter, 0); filter.Setup(settings, output.Stage); var bubbles = new BubbleLayer(); output.Picture.AddChild(bubbles); bubbles.Setup(bus, flock, camera.Camera, settings, chat);
-            var s = new Services(bus, db, settings, k.Behaviors, profiles, sim, scene, camera, output, flock, audience, debug, assets, cosmetics, nameplates, shows, cues, director, rewards, k.Texts, k.Twitch, abductions, lurk, yard, alerts, signs, hotkeys, sources, k.Tray, k.Live, session, roof, actions, chat, bubbles, looks);
+            var s = new Services(bus, db, settings, k.Behaviors, profiles, sim, scene, camera, output, flock, audience, debug, assets, cosmetics, nameplates, shows, cues, director, rewards, k.Texts, k.Twitch, abductions, lurk, yard, alerts, signs, hotkeys, sources, k.Tray, k.Live, session, roof, actions, chat, bubbles, looks, entries, k.Own);
 
             bus.Subscribe<OstrichSpawned>(e => db.AddHistory(e.IsNew ? "first_arrival" : "arrival", e.ViewerId, config.Id, $"{e.DisplayName} arrived")); bus.Subscribe<OstrichLeft>(e => db.AddHistory("departure", e.ViewerId, config.Id, $"{e.DisplayName} left: {e.Reason}"));
-            bus.Subscribe<CelebrationOnStage>(e => db.AddHistory("subscription", e.ViewerId, config.Id, $"{e.DisplayName} {(e.Title == "" ? "went on the fence" : e.Title)}")); bus.Subscribe<RaidStarted>(e => db.AddHistory("raid", null, config.Id, $"{e.RaiderName} raided with {e.Viewers} viewers ({e.PlateName})"));
+            bus.Subscribe<CelebrationOnStage>(e => db.AddHistory("subscription", e.ViewerId, config.Id, $"{e.DisplayName} {(e.Title == "" ? "went on the fence" : e.Title)}")); bus.Subscribe<RaidStarted>(e => db.AddHistory("raid", null, config.Id, $"{e.RaiderName} raided with {e.Viewers} viewers{(e.PlateName == "" ? "" : $" ({e.PlateName})")}"));
             bus.Subscribe<OstrichAbducted>(e => db.AddHistory("abducted", e.ViewerId, config.Id, $"{e.DisplayName} was abducted by a UFO")); bus.Subscribe<RewardResolved>(e => { if (e.Accepted) db.AddHistory("cosmetic", e.Viewer.UserId, config.Id, e.Message); });
             bus.Subscribe<WorldChanged>(e => db.AddHistory("world", null, config.Id, e.Name + (e.Reason == "" ? "" : $" ({e.Reason})"))); bus.Subscribe<RoofReached>(e => db.AddHistory("roof", e.ViewerId, config.Id, $"{e.DisplayName} climbed the barn"));
             void Strip() { var a = camera.Strip; if (a == null ? sim.WalkArea != null : sim.WalkArea == null || !a.SequenceEqual(sim.WalkArea)) sim.WalkArea = a; }
@@ -144,7 +147,7 @@ public sealed partial class Main : Node
             await Say("Setting up the controls"); root.AddChild(s.Diagnostics); s.Diagnostics.Setup(s, () => _simMs); var admin = new AdminPanel(); root.AddChild(admin); admin.Setup(s, this); Diagnostics.Step("Control window");
             session.Open(k.Live.Info is { Live: true } live && k.Live.State == LiveState.Live ? live : null); _admin = admin; _cue = null; _autosave = 0; _s = s; _welcome!.Hide(); _welcome.ProcessMode = ProcessModeEnum.Disabled;
             if (session.Returned > 0) GameLog.Info("Session", $"{session.Returned} viewers of this stream came back.");
-            if (!Args.Has("smoke-test")) { if (settings.Current.Twitch is { ConnectOnStart: true, ClientId.Length: > 0 } && k.Twitch.Login.HasToken) k.Twitch.Start(); if (settings.Current.Alerts is { Enabled: true, OpenOnStart: true }) alerts.OpenWindow(); }
+            if (!Args.Has("smoke-test")) { if (settings.Current.Twitch is { ConnectOnStart: true, ClientId.Length: > 0 } && k.Twitch.Login.HasToken) k.Twitch.Start(); if (settings.Current.Alerts.OpensNow) alerts.OpenWindow(); }
         }
         catch (Exception e)
         {
@@ -159,7 +162,7 @@ public sealed partial class Main : Node
     {
         if (_s is not { } s) return; GameLog.Info("Session", why);
         // Unfinished rewards are refunded while there is still somebody to answer.
-        s.Actions.Reset(); s.Celebrations.Cancel(); s.Roof.Reset(); s.Lurk.Reset(); s.Abductions.Reset(); s.Chat.Clear(); s.Simulation.Clear(); s.Alerts.Director.Clear();
+        s.Actions.Reset(); s.Celebrations.Cancel(); s.Roof.Reset(); s.Lurk.Reset(); s.Abductions.Reset(); s.Chat.Clear(); s.Entries.Clear(); s.Simulation.Clear(); s.Alerts.Director.Clear();
         s.Diagnostics.Close(); s.Alerts.Shutdown(); s.Camera.SaveCurrent(); s.Settings.Save(); s.Database.SaveAsync(); s.Twitch.Stop(); _s = null; Unload(); _base!.Pages.Rest();
         _welcome!.ProcessMode = ProcessModeEnum.Inherit; _welcome.Show(); _welcome.Done(why, false); Rest(true); _base.Live.Refresh();
         // The memory of a whole world is worth an extra round.
@@ -178,18 +181,24 @@ public sealed partial class Main : Node
         ulong t = Time.GetTicksUsec(); float dt = (float)delta;
         _s.Simulation.CameraPosition = _s.Camera.Camera.GlobalPosition.ToNumerics(); _s.Simulation.IsNight = _s.Scene.Light.IsNight;
         _s.Simulation.Tick(dt); if (_s == null) return; // the stream may have ended with one of the events
-        _s.Celebrations.Tick(); _s.Roof.Tick(); _s.Actions.Tick(); _s.Looks.Tick(); _s.Abductions.Tick(dt); _s.Lurk.Tick(); _s.Chat.Tick(); _s.Yard.Tick(dt);
+        _s.Celebrations.Tick(); _s.Roof.Tick(); _s.Actions.Tick(); _s.Looks.Tick(); _s.Abductions.Tick(dt); _s.Lurk.Tick(); _s.Chat.Tick(); _s.Entries.Tick(); _s.Yard.Tick(dt);
         if (_s.Cues.Tick() is var cue && cue != _cue) { _cue = cue; _s.Camera.ShowAutomatic(cue, _s.Roof.InPicture && !_s.Celebrations.AnyRunning && _s.Simulation.Roof is { } way ? way.Top.ToGodot() + Vector3.Up * 3.6f : null); }
-        _s.Flock.Spotlight = _s.Celebrations.OnStage; _s.Scene.StageInUse = _s.Celebrations.AnyRunning; string? star = _s.Celebrations.OnStage ?? (_s.Roof.InPicture ? _s.Roof.Holder : null); _s.Camera.FocusOn = star != null && _s.Simulation.Get(star) is { } up ? up.Body.Position.ToGodot() : null; _s.Worlds.Tick(delta);
+        bool gate = _s.Cues.AtGate; _s.Flock.Spotlight = gate ? null : _s.Celebrations.OnStage; _s.Scene.StageInUse = _s.Celebrations.AnyRunning; string? star = gate ? null : _s.Celebrations.OnStage ?? (_s.Roof.InPicture ? _s.Roof.Holder : null); _s.Camera.FocusOn = star != null && _s.Simulation.Get(star) is { } up ? up.Body.Position.ToGodot() : null; _s.Worlds.Tick(delta);
         _simMs = _simMs * 0.95 + (Time.GetTicksUsec() - t) / 1000.0 * 0.05;
         _s.Flock.Sync(dt);
-        _s.Settings.Tick(delta);
+        _s.Settings.Tick(delta); if ((_look += delta) >= 1) { _look = 0; RememberWindows(); }
         if ((_autosave += delta) >= _s.Settings.Current.Storage.AutosaveSeconds)
         {
             _autosave = 0; _s.Database.SaveAsync();
             // One backup per start of the program, taken once a farm is running normally.
             if (!_backedUp) { _backedUp = true; _s.Database.BackupAsync("session"); }
         }
+    }
+
+    /// <summary>Which windows are open is noted while the farm runs, so that closing the farm does not count as closing them.</summary>
+    private void RememberWindows()
+    {
+        if (_s is not { } s) return; bool farm = s.Output.IsOpen, alerts = s.Alerts.Window.Running; var c = s.Settings.Current; if (c.Broadcast.WasOpen == farm && c.Alerts.WasOpen == alerts) return; s.Settings.Change(x => (x.Broadcast.WasOpen, x.Alerts.WasOpen) = (farm, alerts));
     }
 
     public override void _Notification(int what) { if (what != NotificationWMCloseRequest) return; if (_base?.Settings.Current.Layout.CloseToTray == true && _base.Tray.Hide()) return; Shutdown(0); }

@@ -4,7 +4,7 @@ using OstrichFarm.Core.Model;
 namespace OstrichFarm.Core.Config;
 
 /// <summary>What a channel point reward gives.</summary>
-public enum RewardKind { ChooseItem, RandomItem, Item, Nameplate, Fence, Behavior, Roof, World, Look }
+public enum RewardKind { ChooseItem, RandomItem, Item, Nameplate, Fence, Behavior, Roof, World, Look, Color, Size, Build }
 
 /// <summary>One channel point reward. The streamer edits these; cosmetics.json and nameplates.json only supply the first set.</summary>
 public sealed record Reward
@@ -31,9 +31,15 @@ public sealed record Reward
     public float Pause { get; init; } = 120;
     /// <summary>For Look: which one. Empty: the viewer types it.</summary>
     public string Look { get; init; } = "";
+    /// <summary>For Color: empty when the viewer types it, or "random".</summary>
+    public string Color { get; init; } = "";
+    /// <summary>For Size: empty when the viewer types it, or "random", "bigger", "smaller", "taller", "shorter", "normal".</summary>
+    public string Size { get; init; } = "";
+    /// <summary>For Build: everything the streamer has put together.</summary>
+    public LookPlan? Plan { get; init; }
     /// <summary>Id of the reward on Twitch, once it exists there.</summary>
     public string? TwitchId { get; init; }
-    public bool NeedsText => Kind is RewardKind.ChooseItem || Kind == RewardKind.Fence && AskText || Kind == RewardKind.World && World == "" || Kind == RewardKind.Look && Look == "";
+    public bool NeedsText => Kind is RewardKind.ChooseItem || Kind == RewardKind.Fence && AskText || Kind == RewardKind.World && World == "" || Kind == RewardKind.Look && Look == "" || Kind == RewardKind.Color && Color == "" || Kind == RewardKind.Size && Size == "";
 }
 
 /// <summary>rewards.json.</summary>
@@ -61,6 +67,8 @@ public sealed class RewardBook
             RewardKind.Item when items != null && items.Get(r.Item) == null => "choose which item it gives",
             RewardKind.Nameplate when plates != null && plates.Get(r.Plate) == null => "choose which nameplate it gives",
             RewardKind.Behavior when behaviors != null && (r.Behavior == null || !behaviors.ById.ContainsKey(r.Behavior)) => "choose what the ostrich does",
+            RewardKind.Build when r.Plan == null || r.Plan.Empty => "choose what it changes",
+            RewardKind.Build when r.Plan!.Colors == LookPlan.Own && new[] { r.Plan.Feather, r.Plan.Plume, r.Plan.Neck, r.Plan.Legs, r.Plan.Beak }.Any(c => !Paint.IsColor(c)) => "choose all five colors",
             _ => null,
         });
     }

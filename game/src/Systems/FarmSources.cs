@@ -23,7 +23,7 @@ public sealed partial class FarmSources : Node
     private SettingsService _settings = null!; private BroadcastOutput _output = null!; private AlertHost _host = null!; private FarmScene _scene = null!; private FlockView _flock = null!; private CameraRig _rig = null!;
     private readonly SubViewport _stage = new() { Name = "BottomStage", PositionalShadowAtlasSize = 0, HandleInputLocally = false, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
     private readonly Camera3D _camera = new() { CullMask = Layers.BottomCamera, Projection = Camera3D.ProjectionType.Orthogonal, Near = 0.1f, Far = 120 };
-    private double _last, _sinceDraw; private bool _bottom, _inStrip; private int[] _windows = [];
+    private double _last, _sinceDraw, _seen; private bool _bottom, _inStrip; private int[] _windows = [];
     /// <summary>The bottom overlay, finished. Only up to date while it is watched.</summary>
     public SubViewport Picture { get; } = new() { Name = "BottomPicture", Disable3D = true, HandleInputLocally = false, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
     public FrameStream Farm { get; private set; } = null!; public FrameStream Bottom { get; private set; } = null!;
@@ -56,6 +56,8 @@ public sealed partial class FarmSources : Node
         double now = Time.GetTicksMsec() / 1000.0; var server = _host.Server; if (KeepDrawing || Watched(AlertServer.Bottom)) _last = now; bool bottom = _last > 0 && now - _last < Grace;
         if (bottom != _bottom) { _bottom = bottom; _stage.RenderTargetUpdateMode = Picture.RenderTargetUpdateMode = bottom ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled; _scene.BottomView = bottom; _flock.Bottom = bottom ? _camera : null; Strip(); }
         var o = _settings.Current.Sources; Farm.Tick(delta, server, o, _settings.Current.SeeThrough); Bottom.Tick(delta, server, o, true);
+        // The farm itself rests while nobody looks. A source that OBS reloads finds it running.
+        if (!_settings.Current.Layout.HidePreview || _output.IsOpen || Farm.Busy) _seen = now; _output.Drawing = now - _seen < Grace / 5;
         // Godot stops drawing when no window can be seen. A browser source still needs its pictures, and the talking ostrich its face.
         _sinceDraw += delta; bool wanted = Farm.Busy || Bottom.Busy || _host.Head.Running && _host.Server?.Screens.Count > 0; DrawingHidden = wanted && !AnyWindowDraws();
         if (DrawingHidden && _sinceDraw >= 0.85 / o.FrameRate) { RenderingServer.ForceDraw(false, _sinceDraw); _sinceDraw = 0; }

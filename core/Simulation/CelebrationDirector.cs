@@ -11,7 +11,7 @@ namespace OstrichFarm.Core.Simulation;
 public sealed class CelebrationDirector
 {
     public enum Stage { Waiting, OnTheWay, OnStage }
-    public sealed class Show { public required SubscriptionReceived Event { get; init; } /** <summary>Brought in by the streamer, without a subscription.</summary> */ public bool Invited { get; init; } public Stage Stage { get; internal set; } internal int Attempts; internal double Since, NextTwirl; /** <summary>When it reached the fence.</summary> */ public double OnStageAt { get; internal set; } }
+    public sealed class Show { public required SubscriptionReceived Event { get; init; } /** <summary>Brought in by the streamer, without a subscription.</summary> */ public bool Invited { get; init; } public Stage Stage { get; internal set; } internal int Attempts; internal double Since, NextTwirl, Held; /** <summary>When it reached the fence.</summary> */ public double OnStageAt { get; internal set; } }
 
     private const double GiveUpAfter = 90; private const int MaxAttempts = 3, MaxQueue = 500;
     private readonly EventBus _bus; private readonly FarmSimulation _sim; private readonly GameSettings _settings;
@@ -25,6 +25,11 @@ public sealed class CelebrationDirector
     public Show? Now => AnyRunning ? _shows[0] : null;
     /// <summary>True while something else has the camera, such as a climb. The next show waits for it.</summary>
     public Func<bool> Hold { get; set; } = () => false;
+    /// <summary>The camera is somewhere else for a moment. The time on the fence stands still, but never longer than this for one show.</summary>
+    public bool Paused { get; set; } public const double LongestPause = 60;
+    /// <summary>False once the show has waited for as long as it may.</summary>
+    public bool MayPause => _shows.Count == 0 || _shows[0].Held < LongestPause;
+    private double _last;
     public bool AnyRunning => _shows.Count > 0 && _shows[0].Stage != Stage.Waiting;
 
     public CelebrationDirector(EventBus bus, FarmSimulation sim, GameSettings settings)
@@ -65,6 +70,8 @@ public sealed class CelebrationDirector
     /// <summary>Call after the simulation has ticked.</summary>
     public void Tick()
     {
+        double dt = Math.Clamp(_sim.Time - _last, 0, 1); _last = _sim.Time;
+        if (Paused && OnStage is { } up && MayPause && _sim.Get(up)?.Behavior.Current is { } c && Running(_shows[0])) { c.Remaining += (float)dt; _shows[0].Held += dt; _shows[0].NextTwirl = Math.Max(_shows[0].NextTwirl, _sim.Time + 1); }
         // Only the first in line is ever active. When it ends, the next one starts right away.
         while (_shows.Count > 0)
         {
@@ -137,19 +144,22 @@ public sealed class CameraCues
     {
         // Whoever is on the fence, or in line for it, has the spotlight. Arrivals meanwhile are skipped for good,
         // and a gate shot that is still running ends.
-        bool spotlight = _shows.Shows.Count > 0 || _sim.Time < _fenceUntil || _roof?.InPicture == true;
+        // Unless the streamer wants to see them: then the show waits while the camera is at the gate.
+        var ev = _settings.Events; bool busy = _shows.Shows.Count > 0 || _sim.Time < _fenceUntil || _roof?.InPicture == true, spotlight = busy && (ev.GateDuring == GateDuringShow.Skip || !_shows.MayPause);
         if (spotlight) { _arrivals.Clear(); _gateUntil = -1; }
         // Looked up here rather than on arrival, because the plate is decided by the same chat message.
         foreach (var id in _arrivals)
-            if (_settings.Events.GateCamera && (_sim.Time >= _gateRest || _sim.Time < _gateUntil) && _sim.Get(id) is { } o && _plates.Resolve(o.Profile.Plates) != null) { _gateUntil = _sim.Time + _settings.Events.GateSeconds; _gateRest = _gateUntil + _settings.Events.GatePause; }
+            if (_settings.Events.GateCamera && (_sim.Time >= _gateRest || _sim.Time < _gateUntil) && _sim.Get(id) is { } o && (ev.GateFor == GateGuests.Everybody || _plates.Resolve(o.Profile.Plates) != null)) { _gateUntil = _sim.Time + _settings.Events.GateSeconds; _gateRest = _gateUntil + _settings.Events.GatePause; }
         _arrivals.Clear();
         // Stay a moment longer to see the jump back down, and stay put while more are in line.
         if (_shows.AnyRunning || (_shows.Shows.Count > 0 && _sim.Time < _fenceUntil)) _fenceUntil = _sim.Time + 2.5;
-        var want = Wanted();
-        if (_dismissed != null) { if (want == _dismissed) return null; _dismissed = null; }
-        return want;
+        var want = Wanted(); AtGate = want != null && _gate;
+        if (_dismissed != null) { if (want == _dismissed) { AtGate = _shows.Paused = false; return null; } _dismissed = null; }
+        _shows.Paused = AtGate; return want;
     }
 
+    /// <summary>The camera shows an arrival right now.</summary>
+    public bool AtGate { get; private set; } private bool _gate;
     // The overlay view shows the gate side and the fence at the same time, and must not jump.
-    private string? Wanted() => _settings.Overlay.Active ? null : _settings.Events.FenceCamera && _sim.Time < _fenceUntil ? _settings.Events.FencePreset : _settings.Roof.Camera && _roof?.InPicture == true ? _settings.Roof.Preset : _settings.Events.GateCamera && _sim.Time < _gateUntil ? _settings.Events.GatePreset : null;
+    private string? Wanted() => _settings.Overlay.Active ? null : (_gate = _settings.Events.GateCamera && _sim.Time < _gateUntil) ? _settings.Events.GatePreset : _settings.Events.FenceCamera && _sim.Time < _fenceUntil ? _settings.Events.FencePreset : _settings.Roof.Camera && _roof?.InPicture == true ? _settings.Roof.Preset : null;
 }

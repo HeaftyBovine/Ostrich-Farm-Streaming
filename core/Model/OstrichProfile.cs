@@ -41,6 +41,8 @@ public sealed record Appearance
     public float FeatherVariation { get; init; } = 0.5f;
     /// <summary>A look of its own, such as "gold". Null: the look chosen for everybody.</summary>
     public string? Style { get; init; }
+    /// <summary>What it sounds like when it arrives: a sound chosen by the streamer. Null: whatever is set for everybody.</summary>
+    public string? EntrySound { get; init; }
 }
 
 public sealed class OstrichStats

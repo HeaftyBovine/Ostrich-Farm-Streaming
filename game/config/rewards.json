@@ -9,6 +9,9 @@
     // The viewer types the name of a world, for example "Pirate Cove".
     { "id": "change_world", "title": "Change the world", "cost": 5000, "kind": "world", "pause": 120 },
     // Off at first. The viewer types a look, for example "Gold".
-    { "id": "ostrich_look", "title": "New look for my ostrich", "cost": 3000, "kind": "look", "enabled": false }
+    { "id": "ostrich_look", "title": "New look for my ostrich", "cost": 3000, "kind": "look", "enabled": false },
+    // Off at first. The viewer types a color ("turquoise") or a size ("giant"). More are built under Redeems.
+    { "id": "ostrich_color", "title": "New color for my ostrich", "cost": 1500, "kind": "color", "enabled": false },
+    { "id": "ostrich_size", "title": "New size for my ostrich", "cost": 1500, "kind": "size", "enabled": false }
   ]
 }

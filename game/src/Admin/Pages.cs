@@ -113,14 +113,14 @@ public sealed partial class OstrichesPage : Page
     private void BuildLook()
     {
         Section("Colours");
-        var palettes = S.Profiles.PaletteIds; Choice("Palette", palettes.Select(Pretty).ToArray(), () => Math.Max(0, palettes.ToList().IndexOf(Who?.Appearance.PaletteId ?? "")), i => Look(a => S.Profiles.WithPalette(a, palettes[i]), true));
+        var palettes = S.Profiles.PaletteIds; Choice("Palette", palettes.Select(Pretty).Append("own colors").ToArray(), () => palettes.ToList().IndexOf(Who?.Appearance.PaletteId ?? "") is >= 0 and var at ? at : palettes.Count, i => { if (i < palettes.Count) Look(a => S.Profiles.WithPalette(a, palettes[i]), true); });
         void Part(string label, Func<Appearance, string> get, Func<Appearance, string, Appearance> set) => Color(label, () => new Color(Who is { } w ? get(w.Appearance) : "#808080"), c => Look(a => set(a, "#" + c.ToHtml(false))));
         Part("Feathers", a => a.Feather, (a, c) => a with { Feather = c }); Part("Plumes", a => a.Plume, (a, c) => a with { Plume = c }); Part("Neck", a => a.Neck, (a, c) => a with { Neck = c }); Part("Legs", a => a.Legs, (a, c) => a with { Legs = c }); Part("Beak", a => a.Beak, (a, c) => a with { Beak = c });
         Section("Shape");
         Slider("Size", 70, 140, 1, () => (Who?.Appearance.BodyScale ?? 1) * 100, v => Look(a => a with { BodyScale = (float)v / 100 }), "%");
         Slider("Height", 80, 120, 1, () => (Who?.Appearance.HeightScale ?? 1) * 100, v => Look(a => a with { HeightScale = (float)v / 100 }), "%");
         Slider("Feather contrast", 0, 100, 1, () => (Who?.Appearance.FeatherVariation ?? 0) * 100, v => Look(a => a with { FeatherVariation = (float)v / 100 }), "%");
-        Buttons(("Random look", () => Look(_ => S.Profiles.CreateAppearance(new Rng((ulong)DateTime.Now.Ticks)), true)), ("Original look", () => Look(_ => S.Profiles.Create(_id!, "", DateTimeOffset.UtcNow).Appearance, true)));
+        Buttons(("Random look", () => Look(a => S.Profiles.CreateAppearance(new Rng((ulong)DateTime.Now.Ticks)) with { EntrySound = a.EntrySound }, true)), ("Original look", () => Look(a => S.Profiles.Create(_id!, "", DateTimeOffset.UtcNow).Appearance with { EntrySound = a.EntrySound }, true)));
     }
 
     private void BuildCosmetics()
@@ -153,6 +153,10 @@ public sealed partial class OstrichesPage : Page
         look.ItemSelected += i => Look(a => a with { Style = i == 0 ? null : looks[(int)i - 1].Id }, true); OnRefresh(() => { look.Disabled = Who == null; look.Select(Who?.Appearance.Style is { } s ? Array.FindIndex(looks, l => l.Id == s) + 1 : 0); });
         Note("Choosing an item also unlocks it for this chatter, for good. \"Nothing\" takes it off but keeps it unlocked.");
         Buttons(("Take everything off", () => { if (Who is { } w) { foreach (var s in Enum.GetValues<CosmeticSlot>()) S.Cosmetics.Set(w, s, null); Refresh(); } }));
+        Section("Sound on arrival"); var tones = AlertHost.Sounds; string[] melody = ["Like everybody", "A melody of their own"]; const string file = "A file on this computer"; var tone = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, FitToLongestItem = false }; foreach (var n in melody.Concat(tones.Select(t => t.Name)).Append(file)) tone.AddItem(n); var th = Add(new HBoxContainer()); th.AddChild(tone); Entry("Sound on arrival", tone);
+        var files = AlertForms.SoundFile(this, p => Look(a => a with { EntrySound = p }, true)); th.AddChild(Ui.Button("", () => { if (Who is { } w && S.Entries.SoundOf(w) is { } s) S.Alerts.PlayEntry(s == "" ? Core.Alerts.Jingle.For(w.ViewerId) : s); }, "Play it now", "play")); var from = Add(Ui.Note(""));
+        tone.ItemSelected += i => { if (i == tone.ItemCount - 1) { files.PopupCentered(new Vector2I(900, 600)); Refresh(); } else Look(a => a with { EntrySound = i == 0 ? null : i == 1 ? Core.Alerts.Jingle.For(_id!) : tones[(int)i - 2].Id }, true); };
+        OnRefresh(() => { string? s = Who?.Appearance.EntrySound; tone.Disabled = Who == null; int at = s == null ? 0 : Core.Alerts.Jingle.Read(s) != null ? 1 : Array.FindIndex(tones, t => t.Id == s) + 2; tone.Select(s != null && at == 1 && Core.Alerts.Jingle.Read(s) == null ? tone.ItemCount - 1 : at); from.Text = s != null && at == 1 && Core.Alerts.Jingle.Read(s) == null ? System.IO.Path.GetFileName(s) : S.Settings.Current.Events.EntrySound == EntrySound.Off ? "Sounds on arrival are off. Switch them on under Events, Arrivals." : ""; from.Visible = from.Text != ""; });
         Section("Unlocked"); var owned = Add(Ui.Note(""));
         void Owned()
         {
@@ -264,15 +268,15 @@ public sealed partial class DeveloperPage : Page
     public override string Title => "Developer tools";
     private int _version = -1;
     private OptionButton _role = null!;
-    public const int TestPart = 0, TimingPart = 1, InsidePart = 2;
-    protected override void Build() => Parts(_ => true, ("Test viewers", Viewers), ("Timing and load", Timing), ("Inside", Inside));
+    public const int TestPart = 0, EventsPart = 1, TimingPart = 2, InsidePart = 3;
+    protected override void Build() => Parts(_ => true, ("Viewers", Viewers), ("Events", Events), ("Timing", Timing), ("Inside", Inside));
 
     private void Viewers()
     {
         Section("Simulated viewers"); Note("These behave like real chatters from Twitch.");
         Buttons(("Add 1", () => S.Audience.AddViewers(1)), ("Add 10", () => S.Audience.AddViewers(10)), ("Add 50", () => S.Audience.AddViewers(50)));
         Slider("Random chat per minute", 0, 300, 5, () => S.Audience.ChatPerMinute, v => S.Audience.ChatPerMinute = (float)v);
-        var id = new LineEdit { PlaceholderText = "Viewer name", SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 25 }; var h = new HBoxContainer(); h.AddChild(id);
+        var id = _viewer = new LineEdit { PlaceholderText = "Viewer name", SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 25 }; var h = new HBoxContainer(); h.AddChild(id);
         h.AddChild(Ui.Button("Send chat", () => { var n = id.Text.Trim(); if (n != "") S.Audience.SayAs(new Core.Events.ViewerRef("sim:named:" + n.ToLowerInvariant(), n), "hello!", _role.Selected switch { 1 => ViewerRoles.Vip, 2 => ViewerRoles.Moderator, 3 => ViewerRoles.Broadcaster, _ => ViewerRoles.None }); })); Add(h);
         var role = new OptionButton(); foreach (var r in new[] { "Viewer", "VIP", "Moderator", "Broadcaster" }) role.AddItem(r); h.AddChild(role); h.MoveChild(role, 1); _role = role;
         Buttons(("Send everyone home", () => { foreach (var o in S.Simulation.Flock.ToList()) S.Simulation.SendHome(o.Id, "sent home by the administrator"); }));
@@ -280,6 +284,26 @@ public sealed partial class DeveloperPage : Page
         var size = new SpinBox { MinValue = 1, MaxValue = 200, Value = 12, Format = "%s viewers", CustomMinimumSize = new Vector2(125, 0) }; rh.AddChild(size); rh.AddChild(Ui.Button("Raid", () => S.Audience.Raid(raider.Text, (int)size.Value)));
         var raids = Add(Ui.Note("")); double nextRaids = 0;
         OnLive(() => { double now = Time.GetTicksMsec() / 1000.0; if (now < nextRaids) return; nextRaids = now + 1; var l = S.Database.RecentRaids(5); raids.Text = l.Count == 0 ? "No raids yet." : string.Join("\n", l.Select(r => $"{r.Raider}, {r.Viewers} viewers: {S.Nameplates.Catalog.Get(r.PlateId)?.Name ?? r.PlateId}")); });
+    }
+
+    private LineEdit? _viewer, _fan;
+    /// <summary>A click on an ostrich fills in its name instead of leaving the page.</summary>
+    public override bool Takes(string viewerId, string name) { if ((Part == TestPart ? _viewer : Part == EventsPart ? _fan : null) is not { } box) return false; box.Text = name; return true; }
+
+    private void Events()
+    {
+        Section("Subscriptions"); var who = _fan = Add(new LineEdit { PlaceholderText = "Chatter (empty: the selected ostrich)", MaxLength = 25 });
+        var row = Add(new HBoxContainer()); var kind = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill }; foreach (var k in new[] { "Subscribes", "Resubscribes", "Gifts subs" }) kind.AddItem(k); row.AddChild(kind); var count = new SpinBox { MinValue = 1, MaxValue = 500, Value = 5, TooltipText = "Months or number of gifts" }; row.AddChild(count);
+        var text = Add(new LineEdit { PlaceholderText = "Message", MaxLength = 500 }); var info = Ui.Note("");
+        Buttons(("Send", () =>
+        {
+            var name = who.Text.Trim(); Core.Events.ViewerRef v; var known = name == "" ? (S.Flock.SelectedId is { } id ? S.Simulation.Get(id) : null) : S.Simulation.Flock.FirstOrDefault(o => o.Profile.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (known != null) v = new(known.Id, known.Profile.DisplayName); else if (name != "") v = new("sim:named:" + name.ToLowerInvariant(), name); else { info.Text = "Enter a name or select an ostrich first."; return; }
+            info.Text = ""; S.Audience.Subscribe(v, (Core.Events.SubscriptionKind)kind.Selected, (int)count.Value, v.UserId.StartsWith("sim:") ? text.Text : ""); if (!v.UserId.StartsWith("sim:") && text.Text.Trim() != "") info.Text = "Sent without the message. A real chatter's ostrich only says what they wrote themselves.";
+        }), ("Five at once", () => { for (int i = 0; i < 5; i++) S.Audience.Subscribe(S.Audience.Named(i), (Core.Events.SubscriptionKind)(i % 3), 2 + i * 3, i == 3 ? "" : "Test message " + (i + 1)); }));
+        Add(info); Section("Everything else from Twitch"); Buttons(("Follows, bits, raids and more", () => Panel.OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart)), ("Rewards", () => Panel.OpenPage("Redeems").OpenPart(RewardsPage.TestPart))); Section("On the fence"); var list = Add(Ui.Note(""));
+        OnLive(() => list.Text = S.Celebrations.Shows.Count == 0 ? "Nothing right now." : string.Join("\n", S.Celebrations.Shows.Take(15).Select(x => $"{x.Event.Viewer.DisplayName}: {x.Stage switch { Core.Simulation.CelebrationDirector.Stage.Waiting => "waiting", Core.Simulation.CelebrationDirector.Stage.OnTheWay => "on the way", _ => "on the fence" }}")));
+        Buttons(("Stop all", () => S.Celebrations.Cancel()));
     }
 
     private void Inside()
@@ -295,6 +319,11 @@ public sealed partial class DeveloperPage : Page
 
     private void Timing()
     {
+        var m = S.Diagnostics; bool Measures() => S.Settings.Current.Performance.Measure; Section("Measuring"); Toggle("Measure time and load", Measures, v => S.Settings.Change(s => s.Performance.Measure = v)); var rests = Add(Ui.Note("Off. Nothing is measured and no history is kept.")); OnRefresh(() => rests.Visible = !Measures());
+        var all = Add(new VBoxContainer()); OnRefresh(() => all.Visible = Measures()); Block(all, Measured); StartTimes();
+    }
+    private void Measured()
+    {
         var m = S.Diagnostics; OnLive(m.Watch); Section("Load"); int minutes = 1; Choice("Show the last", ["1 minute", "5 minutes", "10 minutes"], () => minutes == 1 ? 0 : minutes == 5 ? 1 : 2, i => minutes = new[] { 1, 5, 10 }[i]);
         List<PerfSample> Recent() => m.Samples.TakeLast(minutes * 60).ToList(); foreach (var (title, unit, of) in new (string, string, Func<PerfSample, double>)[] { ("Processor", "%", x => x.Cpu), ("RAM", " MB", x => x.RamMb), ("Frame time", " ms", x => x.FrameMs) }) { var g = Add(new Sparkline(title, unit, () => Recent().Select(of).ToList())); Entry(title, g); OnLive(g.QueueRedraw); }
         var grid = Add(new GridContainer { Columns = 4 }); grid.AddThemeConstantOverride("h_separation", 14); grid.AddThemeConstantOverride("v_separation", 5); Label Cell(string t, bool dim, bool first = false) { var l = Ui.Label(t, dim ? Ui.Dim : null, 14); if (first) l.SizeFlagsHorizontal = SizeFlags.ExpandFill; else l.HorizontalAlignment = HorizontalAlignment.Right; grid.AddChild(l); return l; }
@@ -306,6 +335,9 @@ public sealed partial class DeveloperPage : Page
         Section("World changes"); var worlds = Add(Ui.Note("")); void Worlds() => worlds.Text = m.Worlds.Count == 0 ? "None since the start." : string.Join("\n\n", m.Worlds.Reverse().Take(8).Select(l => $"{l.At:HH:mm:ss}  {l.World}: ready after {l.WorkMs:0} ms\nfiles {l.FilesMs:0}, building {l.BuildMs:0}, first pictures {l.FirstFramesMs:0} ms. With transition {l.TotalMs / 1000:0.0} s")); m.WorldsChanged += Worlds; Worlds();
         bool testing = false; string back = ""; var queue = new Queue<string>(); Button all = null!; all = Primary("Measure every world", () => { if (testing) { queue.Clear(); return; } testing = true; back = S.Worlds.Current.Id; foreach (var w in S.Worlds.Catalog.Worlds) if (w.Id != back) queue.Enqueue(w.Id); });
         OnLive(() => { all.Text = testing ? $"Stop, {queue.Count} left" : "Measure every world"; if (!testing || S.Worlds.Next != null) return; if (queue.Count > 0) S.Worlds.Choose(queue.Dequeue()); else { testing = false; if (S.Worlds.Current.Id != back) S.Worlds.Choose(back); } }); Note("Shows all worlds one after another, also in the broadcast, and then returns to yours. Keep this page open meanwhile. A world is slower the first time, because its files are read from the disk.");
+    }
+    private void StartTimes()
+    {
         Section("Start of the program"); Value("Welcome screen after", () => $"{Diagnostics.WelcomeMs / 1000:0.00} s"); Value("Farm ready after", () => Diagnostics.ReadyMs > 0 ? $"{Diagnostics.ReadyMs / 1000:0.00} s" : "not yet"); var start = Add(Ui.Note("")); int known = -1; OnLive(() => { if (known == Diagnostics.Startup.Count) return; known = Diagnostics.Startup.Count; start.Text = string.Join("\n", Diagnostics.Startup.Select(x => $"{x.Name}: {x.Ms:0} ms")); });
         Value("Walking area, last time", () => $"{S.Scene.Navigation.LastBakeMs:0} ms");
     }
@@ -328,9 +360,14 @@ public sealed partial class AppPage : Page
 {
     public override string Title => "App and storage";
     private Label _check = null!;
+    /// <summary>The same choice here and beside the settings of each window.</summary>
+    internal static void StartChoice(Page page, string name, Func<WindowStart> get, Action<GameSettings, WindowStart> set) => page.Pick(name, ["If open last time", "Always open", "Never open"], () => (int)get(), v => page.Settings.Change(s => set(s, (WindowStart)v)));
     protected override void Build()
     {
         Section("Updates"); Value("This version", () => Release.Version); var news = Add(new UpdateBar(App.Updates, S.Settings, true)); Entry("Update available", news); var said = Add(Ui.Note("")); OnLive(() => said.Text = UpdateBar.Says(App.Updates)); Toggle("Look for updates once a day", () => S.Settings.Current.Updates.Check, v => S.Settings.Change(s => s.Updates.Check = v), "Asks GitHub for the newest version number. Nothing is downloaded until you say so."); Buttons(("Check now", () => { S.Settings.Change(s => s.Updates.Skip = ""); App.Updates.Look(); }), ("Update log", () => Panel.ShowLog()));
+        Section("When the farm opens"); StartChoice(this, "Broadcast window", () => S.Settings.Current.Broadcast.Start, (s, v) => s.Broadcast.Start = v); StartChoice(this, "Overlay window", () => S.Settings.Current.Alerts.Start, (s, v) => s.Alerts.Start = v); Note("Browser sources in OBS need neither of the two windows.");
+        Section("Performance"); Toggle("Show the farm preview", () => !S.Settings.Current.Layout.HidePreview, v => S.Settings.Change(s => s.Layout.HidePreview = !v), "The picture of the farm in this window."); var draws = Add(Ui.Note("")); OnLive(() => draws.Text = S.Output.Drawing ? !S.Settings.Current.Layout.HidePreview ? "The farm is being drawn. Without the preview, that stops whenever neither the broadcast window nor the Farm source in OBS is in use." : "The farm is being drawn for the broadcast window or OBS." : "The farm is not being drawn at all right now. The ostriches carry on.");
+        Toggle("Measure time and load", () => S.Settings.Current.Performance.Measure, v => S.Settings.Change(s => s.Performance.Measure = v), "The history under Developer tools, Timing and load."); Note("More that saves work: Graphics, Performance.");
         Section("Window"); Toggle(TrayIcon.Supported ? "Close to system tray" : "Close button minimizes", () => S.Settings.Current.Layout.CloseToTray, v => S.Settings.Change(s => s.Layout.CloseToTray = v), "The farm, Twitch and the browser sources keep running.");
         Note(TrayIcon.Supported ? "The close button then puts Ostrich Farm next to the clock. Click the ostrich there to open it again, or right-click it to quit. If you cannot find the icon, start Ostrich Farm once more: the running one comes back." : "The system tray is only used on Windows.");
         Buttons((TrayIcon.Supported ? "Hide to tray now" : "Minimize now", () => S.Tray.Hide()), ("Reset panel sizes", () => S.Settings.Change(s => s.Layout.Navigation = s.Layout.Settings = s.Layout.Preview = 0))); Note("Drag the gaps between the panels to resize them. Double-click a gap for the normal size.");

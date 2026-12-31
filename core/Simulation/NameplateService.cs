@@ -38,7 +38,7 @@ public sealed class NameplateService
         if (p.Roles.HasFlag(ViewerRoles.Broadcaster)) return With(Catalog.Of(PlateKind.Broadcaster)[0], p);
         if (p.Roles.HasFlag(ViewerRoles.Moderator)) return With(Catalog.Of(PlateKind.Moderator)[0], p);
         if (p.Roles.HasFlag(ViewerRoles.Vip)) return With(Catalog.Of(PlateKind.Vip)[0], p);
-        var raid = p.Owned.Where(o => Catalog.Get(o.Key)?.Kind == PlateKind.Raid && (_settings.Nameplates.KeepRaidPlates || o.Value.At >= _sessionStart)).OrderByDescending(o => o.Value.At).Select(o => o.Key).FirstOrDefault();
+        var raid = !_settings.Nameplates.RaidPlates ? null : p.Owned.Where(o => Catalog.Get(o.Key)?.Kind == PlateKind.Raid && (_settings.Nameplates.KeepRaidPlates || o.Value.At >= _sessionStart)).OrderByDescending(o => o.Value.At).Select(o => o.Key).FirstOrDefault();
         if (raid != null) return With(Catalog.Get(raid)!, p);
         return p.FirstVisit && _settings.Nameplates.FirstTimePlates ? With(Catalog.Of(PlateKind.FirstTime)[0], p) : null;
     }
@@ -64,10 +64,11 @@ public sealed class NameplateService
         var plates = Catalog.Of(PlateKind.Raid);
         var raid = new RaidRecord(e.RaidId, e.Raider, Math.Max(0, e.Viewers), plates[_raidCount++ % plates.Count].Id, DateTimeOffset.UtcNow);
         _raids.RecordRaid(raid);
-        _active.Add(new ActiveRaid { Raid = raid, Until = _sim.Time + _settings.Nameplates.RaidWindowMinutes * 60, Left = raid.Viewers });
+        // Without automatic plates everybody still comes in, just without one.
+        bool give = _settings.Nameplates.RaidPlates; if (give) _active.Add(new ActiveRaid { Raid = raid, Until = _sim.Time + _settings.Nameplates.RaidWindowMinutes * 60, Left = raid.Viewers });
         // The raider is the one person known by name.
-        Award(e.Raider, raid); _present.Add(e.Raider.UserId); _sim.EnsureOstrich(e.Raider);
-        _bus.Publish(new RaidStarted(raid.RaidId, e.Raider.DisplayName, raid.Viewers, raid.PlateId, Catalog.Get(raid.PlateId)!.Name));
+        if (give) Award(e.Raider, raid); _present.Add(e.Raider.UserId); _sim.EnsureOstrich(e.Raider);
+        _bus.Publish(new RaidStarted(raid.RaidId, e.Raider.DisplayName, raid.Viewers, give ? raid.PlateId : "", give ? Catalog.Get(raid.PlateId)!.Name : ""));
     }
 
     private void OnChat(ViewerChatted e)
@@ -78,7 +79,7 @@ public sealed class NameplateService
         bool newHere = _present.Add(e.Viewer.UserId);
         _active.RemoveAll(r => r.Left <= 0 || _sim.Time > r.Until);
         // The channel's own moderators and VIPs belong here, whenever they first speak.
-        if (newHere && _active.Count > 0 && p.Plates.Roles == ViewerRoles.None) { var r = _active[^1]; r.Left--; Award(e.Viewer, r.Raid); }
+        if (newHere && _settings.Nameplates.RaidPlates && _active.Count > 0 && p.Plates.Roles == ViewerRoles.None) { var r = _active[^1]; r.Left--; Award(e.Viewer, r.Raid); }
         OnCommand(e, p);
     }
 

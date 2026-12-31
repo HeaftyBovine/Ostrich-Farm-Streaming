@@ -20,7 +20,7 @@ public sealed partial class Diagnostics : Node
 {
     public const int Keep = 600;
     private Services _s = null!; private Func<double> _simulation = () => 0; private readonly List<PerfSample> _samples = new(); private readonly List<WorldLoad> _worlds = new();
-    private double _second, _worst, _writeIn; private int _frames, _collections, _ready; private TimeSpan _cpu; private long _at; private bool _measuring; private StreamWriter? _file; private ulong _watched; private int _firstFrame;
+    private double _second, _worst, _writeIn; private int _frames, _collections, _ready; private TimeSpan _cpu; private long _at; private bool _measuring, _off; private StreamWriter? _file; private ulong _watched; private int _firstFrame;
     public IReadOnlyList<PerfSample> Samples => _samples; public IReadOnlyList<WorldLoad> Worlds => _worlds; public event Action? WorldsChanged;
 
     // ---- Start -------------------------------------------------------------------------------------
@@ -59,7 +59,11 @@ public sealed partial class Diagnostics : Node
             if (_ready == 0 && Engine.GetFramesDrawn() > _firstFrame + 1) { Step("First picture"); _ready = 1; }
             if ((_ready == 1 || DisplayServer.GetName() == "headless") && _s.Scene.Navigation.IsReady) { Step("Walking area"); ReadyMs = _lastStep - _opened; _ready = 2; GameLog.Info("Timing", $"Ready {ReadyMs / 1000:0.0} s after opening the farm: {string.Join(", ", Steps.Skip(_before).Select(x => $"{x.Name.ToLowerInvariant()} {x.Ms:0} ms"))}."); }
         }
-        bool measure = _file != null || Time.GetTicksMsec() - _watched < 3000 && _watched > 0; if (measure != _measuring) { _measuring = measure; RenderingServer.ViewportSetMeasureRenderTime(_s.Output.Stage.GetViewportRid(), measure); }
+        bool on = _s.Settings.Current.Performance.Measure; if (!on && _file != null) Close();
+        bool measure = on && (_file != null || Time.GetTicksMsec() - _watched < 3000 && _watched > 0); if (measure != _measuring) { _measuring = measure; RenderingServer.ViewportSetMeasureRenderTime(_s.Output.Stage.GetViewportRid(), measure); }
+        if (!on) { if (_samples.Count > 0) _samples.Clear(); _off = true; return; }
+        // The first second after a pause would count everything that was missed.
+        if (_off) { _off = false; _second = _worst = 0; _frames = 0; _cpu = System.Environment.CpuUsage.TotalTime; _at = Stopwatch.GetTimestamp(); _collections = GC.CollectionCount(0); }
         _frames++; _worst = Math.Max(_worst, delta * 1000); if ((_second += delta) < 1) return;
         double wall = Stopwatch.GetElapsedTime(_at).TotalSeconds; _at = Stopwatch.GetTimestamp(); var cpu = System.Environment.CpuUsage.TotalTime; int gc = GC.CollectionCount(0); const double mb = 1048576.0; var stage = _s.Output.Stage.GetViewportRid();
         var x = new PerfSample(Time.GetTicksMsec() / 1000.0, _frames / _second, _second / _frames * 1000, _worst, wall > 0 ? Math.Clamp((cpu - _cpu).TotalSeconds / wall / System.Environment.ProcessorCount * 100, 0, 100) : 0, System.Environment.WorkingSet / mb, GC.GetTotalMemory(false) / mb, OS.GetStaticMemoryUsage() / mb, RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / mb,
@@ -74,7 +78,7 @@ public sealed partial class Diagnostics : Node
     public int Every { get; set; } = 5; public bool Recording => _file != null; public string? File { get; private set; } public string Problem { get; private set; } = "";
     public void Record(bool on)
     {
-        if (on == Recording) return; Problem = ""; if (!on) { Close(); return; }
+        if (on == Recording || on && !_s.Settings.Current.Performance.Measure) return; Problem = ""; if (!on) { Close(); return; }
         try
         {
             Directory.CreateDirectory(Folder); File = Path.Combine(Folder, $"measurements-{DateTime.Now:yyyyMMdd-HHmmss}.csv"); _file = new StreamWriter(File, false, new UTF8Encoding(true)) { AutoFlush = true }; _writeIn = 0;

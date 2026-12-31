@@ -1,5 +1,30 @@
 # Update log
 
+## 1.0.0-rc.2, 31 December 2026
+
+Still a test version on the way to 1.0.
+
+### New
+- Arrivals: the camera can show everybody who enters, with or without a nameplate. The time on the fence can wait for them.
+- Sounds on arrival: one sound for everybody, or a melody for each chatter that is theirs alone. One ostrich can also have a sound you choose.
+- Build looks for channel points: a look, five colors, size and height. Rewards can also let the viewer type a color or a size.
+- Your own channel point redeems, made on Twitch, can be added under Overlays. They are counted and get their own alert.
+- Activity lists follows, bits, subs, alerts and turns on the fence as events.
+- The farm can always open in a world you choose.
+- The farm preview can be hidden. Without preview, broadcast window and OBS, the farm is not drawn at all.
+- Raid plates and the measuring of time and load can be switched off.
+
+### Changed
+- Broadcast window and overlay window only open by themselves if they were open last time. Under App and storage you can choose always or never.
+- The buttons for both windows are smaller and have the same color.
+- A click on an ostrich fills in its name where a page asks for one, instead of leaving that page. A double click always opens the ostrich.
+- Event tests are now under Developer tools.
+- How long an alert stays is no longer in the list of overlays, only in the alert itself.
+
+### Fixed
+- After the overlay editor had been opened once, every change of world froze the app for several seconds.
+- In a small window the lower end of every page was cut off, whatever you scrolled.
+
 ## 1.0.0-rc.1, 31 December 2026
 
 Release candidate: everything planned for 1.0, to be tried on a real stream first.

@@ -11,7 +11,7 @@ GitHub builds the Windows program and the installer. Nothing has to be installed
 
 Instead of step 4 you can push a tag with the version, such as `v1.0.1`.
 
-A version with a dash, such as `1.0.0-rc.1`, becomes a pre-release. Apps never offer those by themselves.
+A version with a dash, such as `1.0.0-rc.2`, is a test version. It is offered like any other once it is published: rc.1 updates to rc.2, and that to 1.0.0. Numbers must only ever go up. To keep a version from being offered, leave it a draft, or tick "Set as a pre-release" on GitHub.
 
 ## How the app finds updates
 

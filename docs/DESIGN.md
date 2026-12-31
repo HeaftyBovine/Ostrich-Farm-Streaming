@@ -148,9 +148,11 @@ Login tokens never go in the database. They are encrypted with Windows DPAPI in 
 - An anonymous gift has no viewer and therefore no ostrich.
 - A gift to the community also produces one Twitch notification per recipient. Only the giver should be published as `SubscriptionReceived`.
 
-`CameraCues` decides what the camera should show: fence before barn before gate before the streamer's own view. While a show runs or waits, arrivals with a nameplate are skipped for good, and a running gate shot ends. `CameraRig` keeps the own view during a shot and saves only that one. If the streamer moves the camera, the cue is dismissed.
+`CameraCues` decides what the camera should show: fence before barn before gate before the streamer's own view. `EventSettings.GateFor` says whose arrival counts. While a show runs or waits, arrivals are skipped for good and a running gate shot ends, unless `GateDuring` is `PauseShow`: then the gate comes first and `CelebrationDirector.Paused` holds the time on the fence, 60 seconds per show at most, so that a raid cannot keep somebody up there. While `AtGate`, nobody is faded. `CameraRig` keeps the own view during a shot and saves only that one. If the streamer moves the camera, the cue is dismissed.
 
 `SpeechText` removes control, invisible and direction-changing characters and stacked accents, applies the blocked words and shortens at whole characters. Bubbles are drawn in screen space and stay inside the picture.
+
+`EntrySounds` chooses the sound for an arrival: the ostrich's own (`Appearance.EntrySound`), one for all, or `Jingle`, a melody computed from the viewer's id. One at a time, four waiting at most. `AlertHost.PlayEntry` sends it to the overlay page beside any alert, or plays it in the app when no page is connected.
 
 ### Twitch
 
@@ -210,6 +212,12 @@ An ostrich stands for a real chatter and never says anything that chatter did no
 ### World and look rewards
 
 `LookRewards` handles rewards of the kinds `World` and `Look`: typed, random or certain. An unknown name, the current world, or a change during the rest time (`pause`) is refunded. A world change waits for a show on the fence, 60 seconds at most. `WorldDirector.By` says who chose the world.
+
+`Color`, `Size` and `Build` go the same way. `Paint` reads what a viewer typed and keeps every size within 70 to 140 percent, height within 80 to 120. `LookPlan` is what the streamer has built: each of look, colors and shape is "keep" unless chosen. A reward that would change nothing is refunded. "Original" is computed again from the viewer's id, so nothing has to be stored for it.
+
+### The streamer's own redeems
+
+Rewards that Ostrich Farm did not create arrive as `OtherRewardRedeemed`. `OwnRedeems` counts those the streamer has added, by title, and `Alert.OwnReward` ties an alert to one. `TwitchConnection.AskOwnRewards` only reads the list.
 
 ### Browser sources
 
@@ -280,6 +288,12 @@ A world (`WorldConfig`, `config/worlds.json`) is a look, not a scene. All of the
 
 `Diagnostics` ends each part of the start with `Step`, takes one sample per second and keeps ten minutes. `WorldDirector.Loaded` reports each change. Work is files, building and the first four pictures; the chosen length of the transition is listed apart. The graphics card is only measured while the page is open or a recording runs. Recordings are CSV files in the log folder, and neither they nor the report contain viewer names.
 
+`Performance.Measure` off stops all of it and drops the history.
+
+### Drawing only when somebody looks
+
+`BroadcastOutput.Drawing` is on while the preview is shown, the broadcast window is open or a browser asks for the farm (`FarmSources` decides). Otherwise both viewports rest and only the simulation runs.
+
 ### Spotlight
 
 While a show is on stage, `FlockView` fades every other view. Faded birds use a two-pass material: depth first, then colour, so they turn evenly transparent and do not show their own insides.
@@ -302,7 +316,7 @@ A preset with `overlay` and `autoFit`. `CameraRig` works out an orthographic vie
 
 ### Control window
 
-The window takes its colour from the world on screen. `Ui.Paint` registers how each style gets its colour; `SetAccent` runs them again. Pages list their settings (`SettingEntry`) for the search. The Dashboard's sections can be moved (`Page.Order`, kept by title). Sizes, folded groups and the tray switch are in `layout` of the settings; `Splitter` changes the wanted size and `AdminPanel.Arrange` applies what the window allows. Things from outside always come with `Ui.ShowFolder`. Fonts are Atkinson Hyperlegible Next and Bricolage Grotesque (SIL Open Font License, texts in `assets/ui`).
+The window takes its colour from the world on screen. `Ui.Paint` registers how each style gets its colour; `SetAccent` runs them again. Pages list their settings (`SettingEntry`) for the search. The Dashboard's sections can be moved (`Page.Order`, kept by title). Sizes, folded groups and the tray switch are in `layout` of the settings; `Splitter` changes the wanted size and `AdminPanel.Arrange` applies what the window allows. Each of the three columns scrolls for itself, so no column can push another out of the window; `AdminPanel.Unreachable` checks this for every page in three window sizes. A click on an ostrich goes to `Page.Takes` of the open page first. Whether a window opens with the farm is `WindowStart`; `Main.RememberWindows` notes which are open. Things from outside always come with `Ui.ShowFolder`. Fonts are Atkinson Hyperlegible Next and Bricolage Grotesque (SIL Open Font License, texts in `assets/ui`).
 
 ### Cosmetics
 

@@ -15,7 +15,7 @@ public sealed partial class AdminPanel : Control
     private Label _pageTitle = null!;
     private TextureRect _worldPicture = null!;
     private Label _drive = null!, _twitch = null!; private TextureRect _twitchIcon = null!;
-    private Button _broadcast = null!, _events = null!;
+    private Button _broadcast = null!, _events = null!, _eye = null!;
     private Control _empty = null!, _stage = null!, _driveBox = null!;
     private Page _current = null!; private PreviewPane _preview = null!;
     public void Drive(bool on) { _s.Yard.Yard.Driving = on; if (on) _preview.TakeKeys(); }
@@ -33,15 +33,16 @@ public sealed partial class AdminPanel : Control
         var find = new LineEdit { PlaceholderText = "Find a setting", ClearButtonEnabled = true, RightIcon = Icons.Get("search", 15) }; sideCol.AddChild(find);
         root.AddChild(new Splitter(true, true, () => _side.Size.X, v => set.Change(x => x.Layout.Navigation = Math.Clamp(v, NavMin, NavMax)), () => set.Change(x => x.Layout.Navigation = 0)));
 
-        var centre = Margin(7, 14); centre.SizeFlagsHorizontal = SizeFlags.ExpandFill; root.AddChild(centre); _centre = new VBoxContainer(); _centre.AddThemeConstantOverride("separation", 6); centre.AddChild(_centre); var above = new VBoxContainer(); above.AddThemeConstantOverride("separation", 10); _centre.AddChild(above); _above = above;
+        // Each column scrolls for itself. Otherwise the tallest one would push the lower end of all three out of a small window.
+        _middle = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill }; root.AddChild(_middle); var centre = Margin(7, 14); centre.SizeFlagsHorizontal = SizeFlags.ExpandFill; centre.SizeFlagsVertical = SizeFlags.ExpandFill; _middle.AddChild(centre); _middle.Resized += Arrange; _centre = new VBoxContainer(); _centre.AddThemeConstantOverride("separation", 6); centre.AddChild(_centre); var above = new VBoxContainer(); above.AddThemeConstantOverride("separation", 10); _centre.AddChild(above); _above = above;
         BuildTop(above); BuildPreview(above); BuildCameraBar(above); BuildStageBar(above);
-        _centre.AddChild(new Splitter(false, true, () => _holder.Size.Y, v => set.Change(x => x.Layout.Preview = Math.Clamp(v, PreviewMin, MostPreview)), () => set.Change(x => x.Layout.Preview = 0)));
+        _centre.AddChild(_split = new Splitter(false, true, () => _holder.Size.Y, v => set.Change(x => x.Layout.Preview = Math.Clamp(v, PreviewMin, MostPreview)), () => set.Change(x => x.Layout.Preview = 0)));
         var board = new ActivityBoard { SizeFlagsVertical = SizeFlags.ExpandFill }; _centre.AddChild(board); board.Setup(s);
 
         root.AddChild(new Splitter(true, false, () => _right.Size.X, v => set.Change(x => x.Layout.Settings = Math.Clamp(v, SettingsMin, MostSettings)), () => set.Change(x => x.Layout.Settings = 0)));
         _right = new PanelContainer(); root.AddChild(_right);
         var rcol = new VBoxContainer(); rcol.AddThemeConstantOverride("separation", 12); _right.AddChild(rcol); _pageTitle = Ui.Heading("", 25); _pageTitle.ClipText = true; rcol.AddChild(_pageTitle);
-        var results = new VBoxContainer { Visible = false, SizeFlagsVertical = SizeFlags.ExpandFill }; results.AddThemeConstantOverride("separation", 2); rcol.AddChild(results); find.TextChanged += t => Search(t, results, find); find.TextSubmitted += _ => { if (results.GetChildCount() > 0 && results.GetChild(0) is Button b) b.EmitSignal(BaseButton.SignalName.Pressed); };
+        var hits = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill, Visible = false }; rcol.AddChild(hits); var results = new VBoxContainer { Visible = false, SizeFlagsHorizontal = SizeFlags.ExpandFill }; results.AddThemeConstantOverride("separation", 2); hits.AddChild(results); results.VisibilityChanged += () => hits.Visible = results.Visible; find.TextChanged += t => Search(t, results, find); find.TextSubmitted += _ => { if (results.GetChildCount() > 0 && results.GetChild(0) is Button b) b.EmitSignal(BaseButton.SignalName.Pressed); };
         foreach (var (group, pages) in new (string, (string, Page)[])[] {
             ("Farm", [("home", new DashboardPage()), ("bird", new OstrichesPage()), ("globe", new ScenePage()), ("camera", new CameraPage()), ("car", new VehiclePage())]),
             ("Stream events", [("megaphone", new ShowsPage()), ("gift", new RewardsPage()), ("bell", new OverlaysPage())]),
@@ -58,9 +59,24 @@ public sealed partial class AdminPanel : Control
         Open(_pages[0].Page); ShowWorld(); ApplyTheme();
 
         nav.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12), SizeFlagsVertical = SizeFlags.ExpandFill }); var made = Ui.Label("  Made by TooManyHooks", Ui.Dim, 13); nav.AddChild(made); nav.SizeFlagsVertical = SizeFlags.ExpandFill;
-        s.Flock.SelectionChanged += () => { if (s.Flock.SelectedId != null) Open(_pages.First(p => p.Page is OstrichesPage).Page); };
+        // A click on an ostrich helps the page that is open, if it can use one. Only otherwise it leads to Ostriches.
+        s.Flock.SelectionChanged += () => { if (s.Flock.SelectedId is { } id && _current != Ostriches && !_current.Takes(id, s.Simulation.Get(id)?.Profile.DisplayName ?? "")) Open(Ostriches); };
         s.Yard.SelectionChanged += () => { if (s.Yard.Selected) OpenPage("Vehicle"); }; s.Signs.SelectionChanged += () => { if (s.Signs.SelectedId != null) (OpenPage("Worlds")).OpenPart(ScenePage.SignsPart); };
         s.Bus.Subscribe<WorldChanged>(_ => ShowWorld());
+    }
+
+    /// <summary>For the acceptance test: everything that lies outside the window or its panel and that no scrolling can reach.</summary>
+    public List<string> Unreachable()
+    {
+        var bad = new List<string>(); var all = GetGlobalRect().Grow(1);
+        void Look(Node n, Rect2 room, bool down, bool across)
+        {
+            foreach (var x in n.GetChildren()) { if (x is Window || x is not Control { Visible: true } c) continue; if (c.Name == "LayoutEditor" || c is TextureRect or ColorRect) continue; var r = c.GetGlobalRect(); if (r.Size.X < 1 || r.Size.Y < 1) continue;
+                bool wide = !across && (r.Position.X < room.Position.X - 1 || r.End.X > room.End.X + 1), high = !down && (r.Position.Y < room.Position.Y - 1 || r.End.Y > room.End.Y + 1);
+                if (wide || high) { bad.Add($"{c.GetClass()} {(c is Button b ? b.Text : c is Label l ? l.Text : "")} {r.Position.X:0},{r.Position.Y:0} to {r.End.X:0},{r.End.Y:0}, room to {room.End.X:0},{room.End.Y:0}"); continue; }
+                if (c is ScrollContainer s) Look(s, s.GetGlobalRect(), s.VerticalScrollMode != ScrollContainer.ScrollMode.Disabled, s.HorizontalScrollMode != ScrollContainer.ScrollMode.Disabled); else if (c is not PreviewPane and not ItemList and not RichTextLabel) Look(c, room, down, across); }
+        }
+        Look(this, all, false, false); return bad.Distinct().Take(12).ToList();
     }
 
     /// <summary>What changed in each version, over the whole window.</summary>
@@ -68,20 +84,23 @@ public sealed partial class AdminPanel : Control
 
     // ---- Sizes the streamer can change ---------------------------------------------------------------
 
-    private const float NavMin = 150, NavMax = 420, SettingsMin = 370, CentreMin = 500, PreviewMin = 120, BoardMin = 130;
-    private PanelContainer _side = null!, _right = null!; private VBoxContainer _centre = null!, _above = null!; private Control _holder = null!; private readonly List<Action> _folds = new();
+    private const float NavMin = 150, NavMax = 420, SettingsMin = 432, CentreMin = 470, PreviewMin = 120, BoardMin = 130;
+    private PanelContainer _side = null!, _right = null!; private ScrollContainer _middle = null!; private VBoxContainer _centre = null!, _above = null!; private Control _holder = null!, _split = null!; private readonly List<Action> _folds = new();
     private float MostSettings => Math.Max(SettingsMin, Size.X - _side.CustomMinimumSize.X - CentreMin);
-    private float MostPreview => Math.Max(PreviewMin, _centre.Size.Y - (_above.Size.Y - _holder.Size.Y) - BoardMin - 24);
+    private float MostPreview => Math.Max(PreviewMin, Tall - (_above.Size.Y - _holder.Size.Y) - BoardMin - 24);
 
+    /// <summary>What the middle column has without scrolling.</summary>
+    private float Tall => _middle.Size.Y - 28;
     /// <summary>Applies the wanted sizes as far as the window allows. The wanted ones stay saved for a larger window.</summary>
     private void Arrange()
     {
         var l = _s.Settings.Current.Layout; var b = _s.Settings.Current.Broadcast; void Set(Control c, Vector2 size) { if (c.CustomMinimumSize.DistanceTo(size) > 0.5f) c.SetDeferred(Control.PropertyName.CustomMinimumSize, size); }
         float nav = l.Navigation > 0 ? Math.Clamp(l.Navigation, NavMin, NavMax) : 218, right = l.Settings > 0 ? l.Settings : 432; nav = Math.Min(nav, Math.Max(NavMin, Size.X - SettingsMin - CentreMin)); Set(_side, new Vector2(nav, 0)); Set(_right, new Vector2(Math.Clamp(right, SettingsMin, Math.Max(SettingsMin, Size.X - nav - CentreMin)), 0));
         // Little room: the buttons above the preview keep only their icons.
-        bool narrow = Size.X - _side.CustomMinimumSize.X - _right.CustomMinimumSize.X < 790; if (narrow != _narrow) { _narrow = narrow; ShowBroadcastState(); _tick = 0; if (narrow) _events.Text = ""; }
+        bool narrow = Size.X - _side.CustomMinimumSize.X - _right.CustomMinimumSize.X < 740; if (narrow != _narrow) { _narrow = narrow; ShowButtons(); }
+        bool hide = l.HidePreview; if (_holder.Visible == hide) { _holder.Visible = !hide; _split.Visible = !hide; ShowButtons(); }
         // Unless chosen otherwise, the preview is as tall as its picture needs and the activity list gets the rest.
-        float high = l.Preview > 0 ? l.Preview : Math.Min(_centre.Size.X * b.Height / b.Width, Math.Max(160, _centre.Size.Y - 300)); Set(_holder, new Vector2(0, Math.Clamp(high, PreviewMin, MostPreview)));
+        float high = l.Preview > 0 ? l.Preview : Math.Min(_centre.Size.X * b.Height / b.Width, Math.Max(160, Tall - 300)); Set(_holder, new Vector2(0, Math.Clamp(high, PreviewMin, MostPreview)));
     }
 
     private Theme _theme = null!;
@@ -103,23 +122,31 @@ public sealed partial class AdminPanel : Control
     {
         var w = _s.Worlds.Current;
         // Every change of a theme in use restyles the whole window, so it is taken off while the colours change.
-        if (Theme != null) { GetWindow().Theme = null; Theme = null; Ui.SetAccent(new Color(w.Accent)); ApplyTheme(); } _worldPicture.Texture = ScenePage.Picture(w.Id); _worldName.Text = w.Name;
+        // That goes for every window that shares it, such as the overlay editor, even while it is hidden.
+        if (Theme != null)
+        {
+            var others = FindChildren("*", "Window", true, false).OfType<Window>().Where(x => x.Theme == _theme).ToList(); var sheets = FindChildren("*", "Control", true, false).OfType<Control>().Where(x => x.Theme == _theme).ToList(); foreach (var x in others) x.Theme = null; foreach (var x in sheets) x.Theme = null;
+            GetWindow().Theme = null; Theme = null; Ui.SetAccent(new Color(w.Accent)); ApplyTheme(); foreach (var x in others) x.Theme = _theme; foreach (var x in sheets) x.Theme = _theme;
+        } _worldPicture.Texture = ScenePage.Picture(w.Id); _worldName.Text = w.Name;
     }
 
     private void BuildTop(VBoxContainer col)
     {
         var top = new HBoxContainer(); top.AddThemeConstantOverride("separation", 7); col.AddChild(top);
         Label Stat(string icon) { var pic = new TextureRect { Texture = Icons.Get(icon), StretchMode = TextureRect.StretchModeEnum.KeepCentered }; Ui.Paint(() => pic.Modulate = Ui.Accent); top.AddChild(pic); var l = Ui.Label(""); top.AddChild(l); top.AddChild(new Control { CustomMinimumSize = new Vector2(10, 0) }); return l; }
-        _birds = Stat("bird"); _fps = Stat("gauge"); _birds.ClipText = false; _twitch = Stat("chat"); _twitch.MouseFilter = MouseFilterEnum.Stop; _twitch.MouseDefaultCursorShape = CursorShape.PointingHand; _twitch.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart); }; top.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        _broadcast = Ui.Button("", () => { if (_s.Output.IsOpen) _s.Output.Close(); else _s.Output.Open(); }, null, "screen"); top.AddChild(_broadcast);
-        _events = Ui.Button("", () => { if (_s.Alerts.Window.Running) _s.Alerts.Window.Close(); else if (_s.Alerts.OpenWindow() is { } wrong) { GD.PushWarning(wrong); OpenPage("Twitch and OBS").OpenPart(StreamPage.OverlayPart); } }, "Shows alerts with sound, video, text and the talking ostrich", "bell"); top.AddChild(_events);
-        _s.Output.VisibilityChanged += ShowBroadcastState; ShowBroadcastState();
+        _birds = Stat("bird"); _fps = Stat("gauge"); _birds.ClipText = false; _twitch = Stat("chat"); _twitch.MouseFilter = MouseFilterEnum.Stop; _twitch.MouseDefaultCursorShape = CursorShape.PointingHand; _twitch.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart); }; _twitch.ClipText = true; _twitch.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; _twitch.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        // The same look for all three: filled while there is something to show, plain while it is on screen.
+        Button Small(Action press, string icon) { var b = Ui.Button("", press, null, null, "SmallPrimary"); b.Icon = Icons.Get(icon, 15); b.SizeFlagsVertical = SizeFlags.ShrinkCenter; top.AddChild(b); return b; }
+        _eye = Small(() => _s.Settings.Change(x => x.Layout.HidePreview = !x.Layout.HidePreview), "eye");
+        _broadcast = Small(() => { if (_s.Output.IsOpen) _s.Output.Close(); else _s.Output.Open(); }, "screen");
+        _events = Small(() => { if (_s.Alerts.Window.Running) _s.Alerts.Window.Close(); else if (_s.Alerts.OpenWindow() is { } wrong) { GD.PushWarning(wrong); OpenPage("Twitch and OBS").OpenPart(StreamPage.OverlayPart); } }, "bell");
+        _s.Output.VisibilityChanged += ShowButtons; ShowButtons();
     }
 
     private void BuildPreview(VBoxContainer col)
     {
         var holder = _holder = new Control { CustomMinimumSize = new Vector2(0, 200) }; col.AddChild(holder);
-        var view = _preview = new PreviewPane(_s) { TooltipText = "" }; view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); holder.AddChild(view);
+        var view = _preview = new PreviewPane(_s, this) { TooltipText = "" }; view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); holder.AddChild(view);
         _drive = Ui.Label("Driving.  W A S D: steer   Space: slide   Esc: stop", null, 14); var dbox = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore }; dbox.AddThemeStyleboxOverride("panel", Ui.Box(() => new Color(Ui.Bg, .85f), 6, 12, 5)); dbox.AddChild(_drive); holder.AddChild(dbox); dbox.Position = new Vector2(10, 10); dbox.VisibilityChanged += () => { }; _driveBox = dbox;
         // An empty farm says what to do next.
         var mid = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore }; mid.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); holder.AddChild(mid); _empty = mid; var box = new PanelContainer(); box.AddThemeStyleboxOverride("panel", Ui.Box(() => new Color(Ui.Panel, .94f), 10, 24, 20)); mid.AddChild(box); var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", 10); box.AddChild(v);
@@ -134,7 +161,7 @@ public sealed partial class AdminPanel : Control
         {
             foreach (var c in bar.GetChildren()) c.QueueFree();
             foreach (var (p, _) in _s.Camera.Presets().Take(9)) bar.AddChild(Ui.Button(p.Name, () => _s.Camera.Apply(p, true), "Move the camera here", null, "Chip"));
-            var help = Ui.Label("Mouse controls", Ui.Dim, 14); help.MouseFilter = MouseFilterEnum.Stop; help.TooltipText = "Click: select an ostrich\nRight-drag: look, with W A S D Q E to move\nMiddle-drag: pan\nAlt + left-drag: orbit\nWheel: move closer"; help.CustomMinimumSize = new Vector2(0, 28); help.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(help);
+            var help = Ui.Label("Mouse controls", Ui.Dim, 14); help.MouseFilter = MouseFilterEnum.Stop; help.TooltipText = "Click: select an ostrich\nDouble-click: open it under Ostriches\nRight-drag: look, with W A S D Q E to move\nMiddle-drag: pan\nAlt + left-drag: orbit\nWheel: move closer"; help.CustomMinimumSize = new Vector2(0, 28); help.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(help);
         }
         _s.Camera.PresetsChanged += Fill; Fill();
     }
@@ -156,6 +183,9 @@ public sealed partial class AdminPanel : Control
         if (hits.Count == 0) results.AddChild(Ui.Note("Nothing is called that. Try a shorter word, such as \"name\" or \"grass\"."));
     }
 
+    /// <summary>A double click always leads to the ostrich, whatever page is open.</summary>
+    public void ShowOstrich(string id) { _s.Flock.Select(id); Open(Ostriches); }
+    public Page Showing => _current;
     public OstrichesPage Ostriches => _pages.Select(p => p.Page).OfType<OstrichesPage>().First();
     public Page OpenPage(string title) { var p = _pages.First(p => p.Page.Title == title).Page; Open(p); return p; }
 
@@ -170,7 +200,11 @@ public sealed partial class AdminPanel : Control
     }
 
     private bool _narrow; private string Say(string text) => _narrow ? "" : text;
-    private void ShowBroadcastState() { _broadcast.TooltipText = _s.Output.IsOpen ? "Hide broadcast window" : "Show broadcast window"; _broadcast.Text = Say(_broadcast.TooltipText); _broadcast.ThemeTypeVariation = _s.Output.IsOpen ? "" : "PrimaryButton"; }
+    private void ShowButtons()
+    {
+        void Set(Button b, bool on, string what, string more) { string verb = on ? "Hide " : "Show ", text = Say(verb + what); if (b.Text != text) b.Text = text; b.TooltipText = verb + more; string look = on ? "Small" : "SmallPrimary"; if (b.ThemeTypeVariation != look) b.ThemeTypeVariation = look; }
+        if (_eye == null || _events == null) return; Set(_eye, !_s.Settings.Current.Layout.HidePreview, "preview", "the farm in this window. Hidden, it saves work for the graphics card."); Set(_broadcast, _s.Output.IsOpen, "broadcast", "the broadcast window for OBS"); Set(_events, _s.Alerts.Window.Running, "overlays", "the overlay window: alerts with sound, video, pictures, text and the talking ostrich");
+    }
 
     public override void _Process(double delta)
     {
@@ -178,7 +212,7 @@ public sealed partial class AdminPanel : Control
         _tick = 0.25;
         // Nothing to draw while minimised; the broadcast continues unaffected.
         if (_s.Tray.Hidden || GetWindow().Mode == Window.ModeEnum.Minimized) return;
-        _current.Live(); _events.Text = Say(_s.Alerts.Window.Running ? "Hide overlay window" : "Show overlay window"); _events.TooltipText = (_s.Alerts.Window.Running ? "Hide" : "Show") + " the overlay window: alerts with sound, video, pictures, text and the talking ostrich";
+        _current.Live(); ShowButtons();
         int n = _s.Simulation.Flock.Count, waiting = _s.Simulation.WaitingCount; _empty.Visible = n == 0 && !_s.Yard.Yard.Driving; _driveBox.Visible = _s.Yard.Yard.Driving; if (n == 0) _emptyNote(); _twitch.Text = _s.Twitch.State switch { Core.Twitch.TwitchState.Live => _s.Twitch.Account?.Login ?? "Live", Core.Twitch.TwitchState.SignedOut => "Twitch off", Core.Twitch.TwitchState.WaitingForApproval => "Approve on Twitch", _ => "Connecting" };
         _birds.Text = $"{n} {(n == 1 ? "ostrich" : "ostriches")}{(waiting > 0 ? $", {waiting} waiting" : "")}"; _fps.Text = $"{Engine.GetFramesPerSecond():0} fps";
         _worldWhy.Text = _s.Worlds.Next is { } next ? $"Changing to {next.Name}" : _s.Worlds.ActiveProgram is { } p ? $"Because {p} is running" : _s.Worlds.By != "" ? _s.Worlds.By : "Chosen by you";
@@ -194,9 +228,10 @@ public sealed partial class PreviewPane : AspectRatioContainer
     private bool _look, _pan, _orbit;
     private Vector2 _press;
 
-    public PreviewPane(Services s)
+    private readonly AdminPanel _panel; private bool _twice;
+    public PreviewPane(Services s, AdminPanel panel)
     {
-        _s = s; Name = "Preview";
+        _s = s; _panel = panel; Name = "Preview";
         _view = new TextureRect { Texture = s.Output.Picture.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, Material = Systems.BroadcastOutput.SeeThroughView, FocusMode = FocusModeEnum.Click, MouseFilter = MouseFilterEnum.Stop };
         AddChild(new Checkers(s)); AddChild(_view); _view.GuiInput += OnInput;
         void Fit() => Ratio = s.Settings.Current.Broadcast.Width / (float)s.Settings.Current.Broadcast.Height;
@@ -204,13 +239,13 @@ public sealed partial class PreviewPane : AspectRatioContainer
     }
 
     /// <summary>Selects the nearest thing under the pointer: an ostrich, a sign or the vehicle.</summary>
-    private void Pick(Vector2 pixel)
+    private void Pick(Vector2 pixel, bool twice)
     {
         var cam = _s.Camera.Camera; var o = cam.ProjectRayOrigin(pixel); var d = cam.ProjectRayNormal(pixel); var bird = _s.Flock.HitTest(o, d); var car = _s.Yard.HitTest(o, d); var sign = _s.Signs.HitTest(o, d);
         float best = Math.Min(bird?.Distance ?? float.MaxValue, Math.Min(car ?? float.MaxValue, sign?.Distance ?? float.MaxValue)); bool any = best < float.MaxValue;
         // First clear the others, so that only one page opens.
         string? id = any && bird?.Distance == best ? bird?.Id : null, text = any && id == null && sign?.Distance == best ? sign?.Id : null; bool vehicle = any && id == null && text == null;
-        if (id == null) _s.Flock.Select(null); if (text == null) _s.Signs.Select(null); if (!vehicle) _s.Yard.Select(false); _s.Flock.Select(id); _s.Signs.Select(text); _s.Yard.Select(vehicle);
+        if (id == null) _s.Flock.Select(null); if (text == null) _s.Signs.Select(null); if (!vehicle) _s.Yard.Select(false); _s.Flock.Select(id); _s.Signs.Select(text); _s.Yard.Select(vehicle); if (twice && id != null) _panel.ShowOstrich(id);
     }
 
     public void TakeKeys() => _view.GrabFocus();
@@ -240,8 +275,8 @@ public sealed partial class PreviewPane : AspectRatioContainer
                 case MouseButton.WheelUp when b.Pressed: cam.Dolly(1); break;
                 case MouseButton.WheelDown when b.Pressed: cam.Dolly(-1); break;
                 case MouseButton.Left:
-                    if (b.Pressed) { _orbit = b.AltPressed; _press = b.Position; }
-                    else { if (!_orbit && b.Position.DistanceTo(_press) < 5) Pick(b.Position / _view.Size * _s.Output.Stage.Size); _orbit = false; }
+                    if (b.Pressed) { _orbit = b.AltPressed; _press = b.Position; _twice = b.DoubleClick; }
+                    else { if (!_orbit && b.Position.DistanceTo(_press) < 5) Pick(b.Position / _view.Size * _s.Output.Stage.Size, _twice); _orbit = false; }
                     break;
             }
             _view.AcceptEvent();

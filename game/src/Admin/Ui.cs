@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OstrichFarm.Game.Systems;
 
 namespace OstrichFarm.Game.Admin;
 
@@ -55,6 +56,7 @@ public static class Ui
         }
         Buttons("Button", null, () => Raised, () => Hover, () => Line, () => Text); Buttons("OptionButton", null, () => Raised, () => Hover, () => Line, () => Text, 6, 10, 5);
         Buttons("PrimaryButton", "Button", () => Accent, () => Accent.Lightened(.15f), () => Accent.Darkened(.1f), () => Ink); t.SetFont("font", "PrimaryButton", BoldFont);
+        Buttons("SmallPrimary", "Button", () => Accent, () => Accent.Lightened(.15f), () => Accent.Darkened(.1f), () => Ink, 5, 9, 3); t.SetFont("font", "SmallPrimary", BoldFont); Buttons("Small", "Button", () => Raised, () => Hover, () => Line, () => Text, 5, 9, 3); foreach (var c in new[] { "SmallPrimary", "Small" }) { t.SetFontSize("font_size", c, 13); t.SetConstant("h_separation", c, 6); }
         Buttons("FlatButton", "Button", () => none, () => Raised, () => Raised, () => Text); Buttons("HeadingButton", "Button", () => none, () => none, () => none, () => Text, 4, 0, 4); t.SetFont("font", "HeadingButton", BoldFont); t.SetFontSize("font_size", "HeadingButton", 16);
         Buttons("NavButton", "Button", () => none, () => Raised, () => Raised, () => Text, 6, 10, 6); t.SetConstant("h_separation", "NavButton", 11);
         t.SetTypeVariation("NavButtonOn", "NavButton"); foreach (var k in new[] { "normal", "hover", "pressed" }) t.SetStylebox(k, "NavButtonOn", Box(() => new Color(Accent, .17f), 6, 10, 6)); Paint(() => { foreach (var k in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color" }) t.SetColor(k, "NavButtonOn", Accent); }); t.SetFont("font", "NavButtonOn", BoldFont);
@@ -217,7 +219,7 @@ public abstract partial class Page : ScrollContainer
         var well = new PanelContainer { ThemeTypeVariation = "Well" }; _body.AddChild(well); var bar = new HBoxContainer(); bar.AddThemeConstantOverride("separation", 2); well.AddChild(bar); var made = new List<(VBoxContainer Box, Button Tab)>();
         int open = 0;
         void Show() { if (!On(open)) { Open(0); return; } for (int i = 0; i < made.Count; i++) { made[i].Tab.Visible = On(i); made[i].Box.Visible = i == open && usable(i); } }
-        void Open(int k) { open = k; Show(); for (int i = 0; i < made.Count; i++) made[i].Tab.ThemeTypeVariation = i == k ? "TabOn" : "TabOff"; }
+        void Open(int k) { Part = open = k; Show(); for (int i = 0; i < made.Count; i++) made[i].Tab.ThemeTypeVariation = i == k ? "TabOn" : "TabOff"; }
         foreach (var (name, build) in parts)
         {
             int k = _building = made.Count; var tab = Ui.Button(name, () => Open(k), null, null, "TabOff"); tab.SizeFlagsHorizontal = SizeFlags.ExpandFill; bar.AddChild(tab); _tabs.Add(() => Open(k)); _openPart = () => Open(k);
@@ -307,9 +309,18 @@ public abstract partial class Page : ScrollContainer
 
     protected void Choice(string name, string[] options, Func<int> get, Action<int> set, string? tip = null)
     {
-        var o = new OptionButton { CustomMinimumSize = new Vector2(170, 0) }; foreach (var x in options) o.AddItem(x); Row(name, tip, o);
+        var o = new OptionButton { CustomMinimumSize = new Vector2(190, 0), FitToLongestItem = false }; foreach (var x in options) o.AddItem(x); Row(name, tip, o);
         o.ItemSelected += i => set((int)i); _refresh.Add(() => o.Select(get()));
     }
+
+    /// <summary>For parts of a page that several pages share.</summary>
+    internal void Pick(string name, string[] options, Func<int> get, Action<int> set) => Choice(name, options, get, set);
+    internal SettingsService Settings => S.Settings;
+
+    /// <summary>Somebody clicked an ostrich in the preview. True when this page can use it and wants to stay open.</summary>
+    public virtual bool Takes(string viewerId, string name) => false;
+    /// <summary>The part that is open, for pages with parts.</summary>
+    protected int Part { get; private set; }
 
     protected Label Value(string name, Func<string> get)
     {

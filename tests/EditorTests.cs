@@ -79,7 +79,7 @@ public class OwnAccountTests
 public class LookRewardTests
 {
     private readonly Farm _f = new(); private readonly LookRewards _l; private string _world = "ranch"; private bool _busy; private readonly List<string> _why = new();
-    public LookRewardTests() { _l = new(_f.W.Bus, _f.W.Sim, _f.W.Store, new MemoryLog(), _f.Book, _f.Shows, new([new("ranch", "The Ranch"), new("candy", "Candy Land"), new("space", "Outer Space")], [new("plush", "Plush toy"), new("ink", "Ink drawing")], () => _world, () => _busy, (id, why) => { _world = id; _why.Add(why); }), new Random(1)); }
+    public LookRewardTests() { _l = new(_f.W.Bus, _f.W.Sim, _f.W.Store, new MemoryLog(), _f.Book, _f.Shows, new([new("ranch", "The Ranch"), new("candy", "Candy Land"), new("space", "Outer Space")], [new("plush", "Plush toy"), new("ink", "Ink drawing")], () => _world, () => _busy, (id, why) => { _world = id; _why.Add(why); }, new(PaletteCatalog.Load(Files.Read("palettes.json")))), new Random(1)); }
     private RewardResolved Redeem(string who, string id, string text = "") { _f.Redeem(who, id, text); _f.Run(0.1); _l.Tick(); return _f.Resolved[^1]; }
 
     public void A_viewer_changes_the_world()
@@ -88,6 +88,14 @@ public class LookRewardTests
         var r = Redeem("a", "change_world", "candy"); Check.True(r.Accepted && _world == "candy" && _why.Single() == "a redeemed it", r.Message); Check.True(!Redeem("b", "change_world", "space").Accepted && _world == "candy", "resting"); for (int i = 0; i < 125; i++) _f.Run(1); Check.True(Redeem("b", "change_world", "Outer space!").Accepted && _world == "space", "again after the rest");
     }
     public void It_waits_for_the_show_on_the_fence() { _f.Arrive("a"); _f.Shows.BringToFront(new("a", "a")); _f.Until(() => _f.Shows.OnStage == "a", "up"); Check.True(Redeem("b", "change_world", "candy").Accepted, "accepted"); Check.Equal("ranch", _world, "waits"); for (int i = 0; i < 70; i++) { _f.Run(1); _l.Tick(); } Check.Equal("candy", _world, "then changes"); }
+    public void Colors_and_sizes_can_be_redeemed()
+    {
+        Check.True(_f.Book.Get("ostrich_color") is { Enabled: false, NeedsText: true } && _f.Book.Get("ostrich_size") is { Enabled: false, NeedsText: true }, "there, but off"); foreach (var id in new[] { "ostrich_color", "ostrich_size" }) _f.Book.Save(_f.Book.Get(id)! with { Enabled = true }); OstrichFarm.Core.Model.Appearance A() => _f.W.Store.P["a"].Appearance;
+        Check.True(!Redeem("a", "ostrich_color", "nonsense").Accepted, "refund"); var r = Redeem("a", "ostrich_color", "turquoise"); Check.True(r.Accepted && A().Feather == "#3dbfb8" && _f["a"] != null, r.Message); Check.True(!Redeem("a", "ostrich_color", "turquoise").Accepted, "the same again is refunded"); Check.True(Redeem("a", "ostrich_size", "giant").Accepted && A().BodyScale == 1.4f, "giant");
+        Check.Equal("choose what it changes", _f.Book.Save(new Reward { Title = "Empty", Kind = RewardKind.Build, Plan = new() }), "an empty one"); Check.Equal(null, _f.Book.Save(new Reward { Id = "built", Title = "Sky giant", Kind = RewardKind.Build, Plan = new() { Colors = "own", Feather = "#4aa3d8", Shape = "own", Size = 1.3f, Height = 1.2f } }), "built"); Check.True(!_f.Book.Get("built")!.NeedsText, "nothing to type");
+        r = Redeem("a", "built"); Check.True(r.Accepted && A() is { Feather: "#4aa3d8", BodyScale: 1.3f, HeightScale: 1.2f }, r.Message); Check.True(!Redeem("a", "built").Accepted, "twice is refunded"); string saved = _f.Book.Write(); var again = RewardBook.From(null, null); again.Read(saved); Check.Equal(_f.Book.Get("built"), again.Get("built"), "survives a restart");
+        Check.Equal(null, _f.Book.Save(new Reward { Id = "up", Title = "Grow", Kind = RewardKind.Size, Size = "bigger" }), "a step"); Check.True(Redeem("a", "up").Accepted && !Redeem("a", "up").Accepted && A().BodyScale == 1.4f, "until it cannot grow");
+    }
     public void A_viewer_changes_their_own_look()
     {
         Check.True(!Redeem("a", "ostrich_look", "plush").Accepted, "off at first"); _f.Book.Save(_f.Book.Get("ostrich_look")! with { Enabled = true }); Check.True(Redeem("a", "ostrich_look", "plush").Accepted, "on"); Check.Equal("plush", _f.W.Store.P["a"].Appearance.Style, "kept"); Check.True(!Redeem("a", "ostrich_look", "plush toy").Accepted, "not twice"); Check.True(!Redeem("a", "ostrich_look", "[b]").Accepted, "nonsense");

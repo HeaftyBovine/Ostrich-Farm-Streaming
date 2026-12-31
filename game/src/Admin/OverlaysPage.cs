@@ -55,22 +55,55 @@ public sealed partial class OverlaysPage : Page
         Section("Your alerts"); Note("Click an alert to say when it appears. Everything you see and hear is changed in its editor."); var list = Add(new VBoxContainer()); string shown = "";
         _fill = () =>
         {
-            string sig = string.Join('|', H.Book.All.Select(a => a.Id + a.Name + a.Kind + a.Min + a.Enabled + a.Seconds + a.Length + Contents(a))); if (sig == shown) return; shown = sig; foreach (var c in list.GetChildren()) { list.RemoveChild(c); c.QueueFree(); }
+            string sig = string.Join('|', H.Book.All.Select(a => a.Id + a.Name + a.Kind + a.Min + a.Enabled + a.OwnReward + Contents(a))); if (sig == shown) return; shown = sig; foreach (var c in list.GetChildren()) { list.RemoveChild(c); c.QueueFree(); }
             foreach (var a in H.Book.All)
             {
                 string id = a.Id; var k = Of(a); var box = new PanelContainer { ThemeTypeVariation = "Well" }; list.AddChild(box); var rows = new VBoxContainer(); rows.AddThemeConstantOverride("separation", 2); box.AddChild(rows); var h = new HBoxContainer(); h.AddThemeConstantOverride("separation", 2); rows.AddChild(h);
                 // The whole row is the button; the labels on it let the mouse through.
                 var go = Ui.Button("", () => Open(id), $"Change {a.Name}", null, "FlatButton"); go.SizeFlagsHorizontal = SizeFlags.ExpandFill; go.CustomMinimumSize = new Vector2(0, 46); h.AddChild(go); var inside = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore }; inside.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, LayoutPresetMode.Minsize, 0); inside.OffsetLeft = 10; inside.AddThemeConstantOverride("separation", 12); go.AddChild(inside);
                 var pic = new TextureRect { Texture = Icons.Get(k.Icon, 22), StretchMode = TextureRect.StretchModeEnum.KeepCentered, MouseFilter = MouseFilterEnum.Ignore, Modulate = a.Enabled ? Ui.Accent : Ui.Dim }; inside.AddChild(pic); var t = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center }; t.AddThemeConstantOverride("separation", -2); inside.AddChild(t);
-                var name = Ui.Label(a.Name, a.Enabled ? null : Ui.Dim); name.AddThemeFontOverride("font", Ui.BoldFont); name.ClipText = true; t.AddChild(name); string when = (a.Included ? "" : k.Name + (a.Min > 1 && k.Amount != "" ? $", from {a.Min} {k.Amount.ToLowerInvariant()}" : "") + ": ") + Contents(a); var what = Ui.Label(a.Enabled ? char.ToUpper(when[0]) + when[1..] : "Off", Ui.Dim, 13); what.ClipText = true; t.AddChild(what);
+                var name = Ui.Label(a.Name, a.Enabled ? null : Ui.Dim); name.AddThemeFontOverride("font", Ui.BoldFont); name.ClipText = true; t.AddChild(name); string when = (a.Included ? "" : (a.OwnReward != "" ? a.OwnReward : k.Name) + (a.Min > 1 && k.Amount != "" ? $", from {a.Min} {k.Amount.ToLowerInvariant()}" : "") + ": ") + Contents(a); var what = Ui.Label(a.Enabled ? char.ToUpper(when[0]) + when[1..] : "Off", Ui.Dim, 13); what.ClipText = true; t.AddChild(what);
                 var on = new CheckButton { ButtonPressed = a.Enabled, TooltipText = "On or off" }; h.AddChild(on); on.Toggled += v => { if (H.Book.Get(id) is { } x) H.Book.Save(x with { Enabled = v }); };
-                var tools = new HBoxContainer(); tools.AddThemeConstantOverride("separation", 4); rows.AddChild(tools); var stay = Ui.Label("Stays", Ui.Dim, 14); stay.CustomMinimumSize = new Vector2(44, 0); stay.HorizontalAlignment = HorizontalAlignment.Right; tools.AddChild(stay); var (time, _) = AlertForms.Duration(() => H.Book.Get(id), x => H.Book.Save(x)); time.SizeFlagsHorizontal = SizeFlags.ExpandFill; tools.AddChild(time);
+                var tools = new HBoxContainer(); tools.AddThemeConstantOverride("separation", 4); rows.AddChild(tools); tools.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
                 tools.AddChild(Ui.Button("", () => { if (H.Book.Get(id) is { } x) Try(x); }, "Play it now with an invented event", "play", "FlatButton")); tools.AddChild(Ui.Button("Editor", () => { Edited(id); }, $"Open {a.Name} in the editor", "layout")); if (!a.Included) tools.AddChild(Ui.Button("", () => Ask(id), $"Delete {a.Name}", "trash", "FlatButton"));
             }
         }; OnRefresh(() => _fill());
         var add = Buttons(("Add alert", () => { var a = AlertBook.Fresh(AlertKind.Raid) with { Id = "alert_" + Guid.NewGuid().ToString("N")[..10], Name = "New alert", Min = 50 }; H.Book.Save(a); Open(a.Id); }), ("Bring back originals", () => H.Book.AddMissingDefaults())); var back = add.GetChild<Control>(1); OnRefresh(() => back.Visible = H.Book.DefaultsMissing);
+        Own();
         Section("All alerts"); Toggle("Show alerts", () => S.Settings.Current.Alerts.Enabled, v => S.Settings.Change(s => s.Alerts.Enabled = v)); Slider("Volume of all alerts", 0, 100, 1, () => S.Settings.Current.Alerts.Volume * 100, v => S.Settings.Change(s => s.Alerts.Volume = (float)v / 100), "%"); Number("Pause between alerts", 0, 60, 1, () => S.Settings.Current.Alerts.Pause, v => S.Settings.Change(s => s.Alerts.Pause = (float)v), "s"); Buttons(("Skip this one", () => H.Director.Skip()), ("Stop all", () => H.Director.Clear()));
         Bottom();
+    }
+
+    // ---- Rewards the streamer made on Twitch ---------------------------------------------------------
+
+    private List<string> _titles = new(); public const string OwnSection = "Your own channel point redeems";
+    private void Own()
+    {
+        Section(OwnSection); Note("Rewards you made on Twitch yourself. Add one, and Ostrich Farm counts it, lists it under Activity and gives it an alert. Nothing on your channel is changed.");
+        var row = Add(new HBoxContainer()); var title = new LineEdit { PlaceholderText = "Name of the reward on Twitch", MaxLength = 45, SizeFlagsHorizontal = SizeFlags.ExpandFill }; row.AddChild(title); var say = Ui.Note(""); void Say(string t) { say.Text = t; say.Visible = t != ""; }
+        void Take(string t) { if (S.Own.Add(t) is { } no) { Say(no); return; } Say(""); title.Text = ""; if (!H.Book.All.Any(a => OwnRedeems.Same(a.OwnReward, t))) H.Book.Save(AlertBook.Fresh(AlertKind.Reward) with { Name = t.Trim(), OwnReward = t.Trim() }); }
+        row.AddChild(Ui.Button("Add", () => Take(title.Text), null, "plus", "PrimaryButton")); title.TextSubmitted += Take; Entry("Add your own channel point redeem", title);
+        var found = Add(new VBoxContainer { Visible = false }); Button ask = null!; ask = Add(Ui.Button("Choose from my Twitch rewards", async () =>
+        {
+            ask.Disabled = true; Say("Asking Twitch."); try
+            {
+                using var stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15)); var all = await S.Twitch.AskOwnRewards(stop.Token); if (!IsInstanceValid(this)) return; foreach (var c in found.GetChildren()) { found.RemoveChild(c); c.QueueFree(); } var free = all.Where(t => S.Own.Get(t) == null).ToList();
+                Say(all.Count == 0 ? "There are no rewards on your channel except those of Ostrich Farm." : free.Count == 0 ? "All your rewards are in the list already." : "Click the ones to add."); foreach (var t in free) { Button b = null!; b = Ui.Button(t, () => { Take(t); b.Visible = false; }, null, "plus", "FlatButton"); b.Alignment = HorizontalAlignment.Left; b.ClipText = true; found.AddChild(b); } found.Visible = free.Count > 0;
+            }
+            catch (Exception e) when (e is Core.Twitch.TwitchException or System.Net.Http.HttpRequestException or System.Threading.Tasks.TaskCanceledException or System.Text.Json.JsonException) { if (IsInstanceValid(this)) Say(e is Core.Twitch.TwitchException ? e.Message : "Twitch could not be reached."); }
+            finally { if (IsInstanceValid(this)) ask.Disabled = false; }
+        }, "Needs the Twitch sign-in", "search")); Add(say); say.Visible = false; var list = Add(new VBoxContainer()); string shown = "?";
+        void Fill()
+        {
+            string sig = string.Join('|', S.Own.All.Select(o => o.ToString())); if (sig == shown) return; shown = sig; foreach (var c in list.GetChildren()) { list.RemoveChild(c); c.QueueFree(); }
+            foreach (var o in S.Own.All)
+            {
+                var box = new PanelContainer { ThemeTypeVariation = "Well" }; list.AddChild(box); var h = new HBoxContainer(); box.AddChild(h); var m = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; m.AddThemeConstantOverride("margin_left", 8); h.AddChild(m); var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", -2); m.AddChild(v); var n = Ui.Label(o.Title); n.AddThemeFontOverride("font", Ui.BoldFont); n.ClipText = true; v.AddChild(n);
+                var count = Ui.Label(o.Count == 0 ? "Not redeemed yet" : $"{o.Count:N0} {(o.Count == 1 ? "time" : "times")}, last by {o.LastBy}{(o.LastAt is { } at ? $", {at.LocalDateTime:d MMM HH:mm}" : "")}", Ui.Dim, 13); count.ClipText = true; v.AddChild(count);
+                h.AddChild(Ui.Button("Alert", () => { var a = H.Book.All.FirstOrDefault(x => OwnRedeems.Same(x.OwnReward, o.Title)); if (a == null) { H.Book.Save(AlertBook.Fresh(AlertKind.Reward) with { Name = o.Title, OwnReward = o.Title }); a = H.Book.All.FirstOrDefault(x => OwnRedeems.Same(x.OwnReward, o.Title)); } if (a != null) Open(a.Id); }, "Change what appears when it is redeemed")); h.AddChild(Ui.Button("", () => S.Own.Remove(o.Title), "Stop counting it. Its alert stays in the list above.", "trash", "FlatButton"));
+            }
+        }
+        S.Own.Changed += _ => CallDeferred(MethodName.Refill); OnRefresh(Fill);
     }
 
     // ---- One alert ---------------------------------------------------------------------------------
@@ -80,7 +113,8 @@ public sealed partial class OverlaysPage : Page
         LineEdit Line(string name, string hint, Func<string> get, Action<string> set, int max = 500) { var e = new LineEdit { PlaceholderText = hint, MaxLength = max, CustomMinimumSize = new Vector2(230, 0) }; Row(name, null, e); e.TextChanged += t => set(t); OnRefresh(() => { if (!e.HasFocus() && e.Text != get()) e.Text = get(); }); return e; }
         Section("When"); Line("Name", "", () => A.Name, t => { if (t.Trim() != "") Edit(a => a with { Name = t }); }, 60); Choice("Happens on", Kinds.Select(k => k.Name).ToArray(), () => Array.FindIndex(Kinds, k => k.Kind == A.Kind), i => Edit(a => a with { Kind = Kinds[i].Kind }));
         var min = Number("At least", 0, 1_000_000, 1, () => A.Min, v => Edit(a => a with { Min = (int)v })); min.TooltipText = "Of several alerts for one event, the one with the highest fitting number is used. Equal ones take turns by chance."; OnRefresh(() => { string u = Of(A).Amount; min.GetParent<Control>().Visible = u != ""; min.CustomMinimumSize = new Vector2(170, 0); min.Format = u == "" ? "" : "%s " + u.ToLowerInvariant(); });
-        var reward = new OptionButton { CustomMinimumSize = new Vector2(200, 0), FitToLongestItem = false }; Row("Reward", null, reward); reward.ItemSelected += i => Edit(a => a with { Reward = i == 0 ? "" : S.Rewards.All[(int)i - 1].Id }); OnRefresh(() => { reward.GetParent<Control>().Visible = A.Kind == AlertKind.Reward; reward.Clear(); reward.AddItem("Every reward"); foreach (var r in S.Rewards.All) reward.AddItem(r.Title); reward.Select(Math.Max(0, S.Rewards.All.ToList().FindIndex(r => r.Id == A.Reward) + 1)); });
+        var reward = new OptionButton { CustomMinimumSize = new Vector2(200, 0), FitToLongestItem = false }; Row("Reward", null, reward); reward.ItemSelected += i => { int n = S.Rewards.All.Count; Edit(a => i == 0 ? a with { Reward = "", OwnReward = "" } : i <= n ? a with { Reward = S.Rewards.All[(int)i - 1].Id, OwnReward = "" } : a with { Reward = "", OwnReward = _titles[(int)i - n - 1] }); }; OnRefresh(() => { reward.GetParent<Control>().Visible = A.Kind == AlertKind.Reward; reward.Clear(); reward.AddItem("Every reward"); foreach (var r in S.Rewards.All) reward.AddItem(r.Title); _titles = S.Own.All.Select(o => o.Title).ToList(); if (A.OwnReward != "" && !_titles.Any(t => OwnRedeems.Same(t, A.OwnReward))) _titles.Add(A.OwnReward); foreach (var t in _titles) reward.AddItem("On Twitch: " + t);
+            reward.Select(A.OwnReward != "" ? S.Rewards.All.Count + 1 + _titles.FindIndex(t => OwnRedeems.Same(t, A.OwnReward)) : Math.Max(0, S.Rewards.All.ToList().FindIndex(r => r.Id == A.Reward) + 1)); });
 
         Section("What it shows"); Primary("Open the editor", OpenEditor); Note("Words and their formatting, capsules, backdrop, picture, sound, video, the talking ostrich and all places are in the editor."); foreach (var (part, name) in new[] { ("headline", "Headline"), ("details", "Details"), ("message", "Message of the viewer"), ("frame", "Backdrop") }) Toggle(name, () => A[part].Visible, v => Edit(a => a.With(part, a[part] with { Visible = v })));
         Section("Talking ostrich"); Toggle("Show the chatter's ostrich", () => A.Head.Visible, v => Edit(a => a with { Head = a.Head with { Visible = v } }), "A close view of their ostrich in its own colors and cosmetics. Its beak only moves while the viewer's own message is shown."); Note("Also works for people who are not on the farm. Anonymous gifts have no ostrich.");

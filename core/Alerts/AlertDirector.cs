@@ -6,7 +6,7 @@ using OstrichFarm.Core.Simulation;
 namespace OstrichFarm.Core.Alerts;
 
 /// <summary>What is known about one event. Amount is what an alert's minimum is compared with.</summary>
-public sealed record AlertFacts(AlertKind Kind, ViewerRef? Viewer, int Amount, IReadOnlyDictionary<string, string> Words, string RewardId = "")
+public sealed record AlertFacts(AlertKind Kind, ViewerRef? Viewer, int Amount, IReadOnlyDictionary<string, string> Words, string RewardId = "", string OwnReward = "")
 {
     /// <summary>The placeholders each kind of event can fill, for the editor.</summary>
     public static string[] WordsOf(AlertKind k) => k switch
@@ -34,7 +34,7 @@ public sealed record AlertFacts(AlertKind Kind, ViewerRef? Viewer, int Amount, I
         return a.Kind switch
         {
             AlertKind.Subscription or AlertKind.Resub or AlertKind.Gift => Of(new SubscriptionReceived("", who, a.Kind == AlertKind.Gift ? SubscriptionKind.Gift : a.Kind == AlertKind.Resub ? SubscriptionKind.Resub : SubscriptionKind.New, n, say, EventOrigin.Administrator) { Tier = 1, Streak = Math.Max(1, n / 2), TotalGifts = n * 3 }, 300, ""),
-            AlertKind.Cheer => Of(new CheerReceived("", who, n, say, EventOrigin.Administrator), 300, ""), AlertKind.Raid => Of(new RaidReceived("", who, n, EventOrigin.Administrator)), AlertKind.Reward => Of(who, a.Reward, "Cool hat", say), _ => Simple(a.Kind, who),
+            AlertKind.Cheer => Of(new CheerReceived("", who, n, say, EventOrigin.Administrator), 300, ""), AlertKind.Raid => Of(new RaidReceived("", who, n, EventOrigin.Administrator)), AlertKind.Reward => Of(who, a.Reward, a.OwnReward != "" ? SpeechText.Clean(a.OwnReward, 60, "") : "Cool hat", say), _ => Simple(a.Kind, who),
         };
     }
 
@@ -80,16 +80,16 @@ public sealed class AlertDirector
         bus.Subscribe<RewardResolved>(e => { if (e.Accepted) Offer(AlertFacts.Of(e.Viewer, e.RewardId, rewardTitle(e.RewardId) ?? e.RewardId, SpeechText.Clean(_typed.GetValueOrDefault(e.RedemptionId), Len(), Bad()))); _typed.Remove(e.RedemptionId); });
         bus.Subscribe<RewardRedeemed>(e => { if (_typed.Count > 200) _typed.Clear(); _typed[e.RedemptionId] = e.Input ?? ""; });
         // The streamer's own rewards never pass through the farm, so nothing has to accept them first. Alerts for "every reward" include them.
-        bus.Subscribe<OtherRewardRedeemed>(e => Offer(AlertFacts.Of(e.Viewer, "", SpeechText.Clean(e.Title, 60, ""), SpeechText.Clean(e.Input, Len(), Bad()))));
+        bus.Subscribe<OtherRewardRedeemed>(e => Offer(AlertFacts.Of(e.Viewer, "", SpeechText.Clean(e.Title, 60, ""), SpeechText.Clean(e.Input, Len(), Bad())) with { OwnReward = e.Title }));
         bus.Subscribe<OstrichSpawned>(e => { if (e.IsNew) Offer(AlertFacts.Simple(AlertKind.FirstVisit, new(e.ViewerId, e.DisplayName))); }); bus.Subscribe<OstrichAbducted>(e => Offer(AlertFacts.Simple(AlertKind.Ban, new(e.ViewerId, e.DisplayName))));
     }
     private readonly Dictionary<string, string> _typed = new();
 
     public Alert? Choose(AlertFacts f)
     {
-        var fit = _book.All.Where(a => a.Enabled && a.Kind == f.Kind && f.Amount >= a.Min && (a.Reward == "" || a.Reward == f.RewardId)).ToList(); if (fit.Count == 0) return null;
+        var fit = _book.All.Where(a => a.Enabled && a.Kind == f.Kind && f.Amount >= a.Min && (a.Reward == "" || a.Reward == f.RewardId) && (a.OwnReward == "" || OwnRedeems.Same(a.OwnReward, f.OwnReward))).ToList(); if (fit.Count == 0) return null;
         // An alert made for this reward beats one for all rewards; then the highest number; then chance.
-        var best = fit.GroupBy(a => (a.Reward != "", a.Min)).OrderByDescending(g => g.Key).First().ToList(); return best[_rng.Next(best.Count)];
+        var best = fit.GroupBy(a => (a.Reward != "" || a.OwnReward != "", a.Min)).OrderByDescending(g => g.Key).First().ToList(); return best[_rng.Next(best.Count)];
     }
 
     private void Offer(AlertFacts f)

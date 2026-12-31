@@ -37,7 +37,7 @@ public sealed class SettingsService
     }
 
     /// <summary>Back to the defaults. Lists the streamer typed in are kept.</summary>
-    public void Reset() { var fresh = Json.Parse<GameSettings>(_defaults, "settings.default.json"); fresh.Worlds.Rules = Current.Worlds.Rules; fresh.Activity = Current.Activity; fresh.Hotkeys = Current.Hotkeys; fresh.Layout = Current.Layout; fresh.Updates = Current.Updates; fresh.Twitch = Current.Twitch; fresh.Overlay.Active = Current.Overlay.Active; fresh.Events.BlockedWords = Current.Events.BlockedWords; Copy(fresh); Change(_ => { }); }
+    public void Reset() { var fresh = Json.Parse<GameSettings>(_defaults, "settings.default.json"); fresh.Worlds.Rules = Current.Worlds.Rules; fresh.Activity = Current.Activity; fresh.Hotkeys = Current.Hotkeys; fresh.Layout = Current.Layout; fresh.Updates = Current.Updates; fresh.Twitch = Current.Twitch; fresh.Overlay.Active = Current.Overlay.Active; fresh.Broadcast.WasOpen = Current.Broadcast.WasOpen; fresh.Alerts.WasOpen = Current.Alerts.WasOpen; fresh.Events.BlockedWords = Current.Events.BlockedWords; Copy(fresh); Change(_ => { }); }
 
     public void Tick(double dt) { if (_saveIn > 0 && (_saveIn -= dt) <= 0) Save(); }
     public void Save() { _saveIn = -1; _db.SetSetting("app", JsonSerializer.Serialize(Current, Json.Options)); }

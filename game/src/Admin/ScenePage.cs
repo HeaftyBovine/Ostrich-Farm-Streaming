@@ -23,6 +23,7 @@ public sealed partial class ScenePage : Page
 
     private void Gallery()
     {
+        Section("When the farm opens"); Choice("Start in", Names.Prepend("The world used last").ToArray(), () => W.Start == "" ? 0 : IndexOf(W.Start) + 1, i => S.Settings.Change(s => s.Worlds.Start = i == 0 ? "" : S.Worlds.Catalog.Worlds[i - 1].Id), "A linked game that is running still decides."); 
         foreach (var group in S.Worlds.Catalog.Worlds.GroupBy(w => w.Group))
         {
             Section(group.Key); var grid = Add(new GridContainer { Columns = 2 }); grid.AddThemeConstantOverride("h_separation", 10); grid.AddThemeConstantOverride("v_separation", 10);

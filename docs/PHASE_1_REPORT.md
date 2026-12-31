@@ -1,5 +1,34 @@
 # Progress report
 
+## Update: version 1.0.0-rc.2, 31 December 2026
+
+A test version, not 1.0 yet. The number goes on from 1.0.0-rc.1 so that the installed app can update to it.
+
+| Requested | Status |
+| --- | --- |
+| Broadcast and overlay window do not open by themselves | Implemented under App and storage: only if open last time (standard), always, never |
+| Both buttons in the same color and smaller | Implemented |
+| Clicking an ostrich does not leave a page that needs it | Implemented for event tests, test viewers, reward tests, bans and the look builder. A double click always opens Ostriches |
+| Resizing breaks content | Reproduced and fixed. The middle column pushed the lower end of all three out of the window. The smallest window is now 1080 x 480 |
+| Event tests under Developer tools | Moved |
+| Events in Activity | Implemented as a kind of its own: follows, bits, subs, gifts, alerts, turns on the fence, start and end of the stream |
+| Hide the farm preview | Implemented. If nothing else shows the farm, it is not drawn at all |
+| Default world or last used | Implemented on the Worlds page |
+| No automatic raid plates | Implemented. Plates from earlier raids are then not shown by themselves either |
+| "Stays" only in the single overlay | Done |
+| Redeemable looks, colors, size, height | Implemented: a builder, and rewards where the viewer types a color or size, random ones, or a step bigger, smaller, taller, shorter |
+| Stop measuring time and load | Implemented |
+| Unique sound on arrival | Implemented: one for all, a melody for each chatter, or a chosen one for a single ostrich |
+| Show arrivals with or without a plate, always | Implemented, also as one switch |
+| Fence waits for arrivals, or ignores them | Implemented. It waits for a minute per turn at most |
+| Own channel point redeems | Implemented under Overlays: typed or chosen from the Twitch list, counted, with an alert each |
+
+Checks: 286 automated tests and 93 checks of the acceptance run pass. The real app was used with a mouse, a stand-in for Twitch and Chrome: start without extra windows, sounds and an own redeem on the overlay page, clicks and double clicks on an ostrich, the smallest window, and a restart with the broadcast window open.
+
+Also fixed: after the overlay editor had been opened once, every change of world took 10 to 20 times as long.
+
+Not tried yet: a real graphics card on Windows, OBS, a real Twitch channel, the sounds in OBS.
+
 ## Update: version 1.0.0-rc.1, 31 December 2026
 
 | Requested | Status |

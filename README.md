@@ -1,0 +1,178 @@
+# Ostrich Farm
+
+A living 3D farm for a Twitch stream in which every chatter is an ostrich.
+Made by **TooManyHooks**.
+
+Status: **version 0.11.0**. Twitch is connected. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. See `docs/PHASE_1_REPORT.md`.
+
+## Install (Windows 10 or 11, 64-bit)
+
+**Ready-to-run package:** unzip it anywhere and double-click **Start Ostrich Farm.bat**. It contains Godot and a pre-built game, and needs only the .NET 10 runtime. The steps below are for the source package, or for changing the code.
+
+1. Install the **.NET 10 SDK (x64)**: https://dotnet.microsoft.com/download/dotnet/10.0
+2. Download **Godot 4.8, the .NET build**, for Windows: https://godotengine.org/download/windows
+3. Unzip Godot into the `godot` folder here. The `.exe` and the `GodotSharp` folder must stay together.
+4. Double-click **Start Ostrich Farm.bat**. The first start builds the app and imports the models, and needs internet access.
+
+## Welcome screen
+
+It shows whether you are live, with a button to look again. How often it looks by itself is under **Twitch and OBS** > **Live check**. **Open the Farm** loads everything and follows your chat. When your stream ends, the farm empties and the welcome screen returns. You can also open the farm before you go live: it stays open, and whoever was there before the stream goes home when it starts.
+
+Then two windows are open: **Ostrich Farm Control** (yours) and **Ostrich Farm Broadcast** (for OBS). **Dashboard** > **Reset session** sends everyone home until they chat again.
+
+## First look
+
+Control window > **Developer tools** > **Add 50**. Ostriches come in through the gate on the right. Click one in the preview to see what it is thinking.
+
+## Connect Twitch
+
+**Twitch and OBS** > **Twitch** in the control window. Once: register an application in your own name at https://dev.twitch.tv/console/apps (redirect URL `http://localhost`, category Application Integration, client type **Public**) and paste its **Client ID**. Then **Sign in with Twitch**, compare the code in your browser and approve. After that it connects by itself.
+
+- Chatters get an ostrich. Subs, resubs, gifts, raids, bans and channel points arrive live.
+- Never paste a client secret, password or token into the app. None is needed.
+- **Channel points and cosmetics** > **Keep these rewards on my channel** creates and updates the rewards on Twitch. It is off until you switch it on, and never touches rewards you made yourself. Needs Affiliate or Partner.
+- **Is everything working?** on the same page shows each kind of event, and sends test events through the app.
+- **Accounts that never get an ostrich** is on the same page. Your own account is put at its front when you sign in, before the common bots. Take it out if you want an ostrich yourself: it wears the Broadcaster plate and arrives like every other plated ostrich.
+
+## More controls
+
+- **Send to Fence** (Ostriches > Now): next on the fence, ahead of everybody in line.
+- **Do it** (same page): the ostrich keeps doing that until **Free**, or until it goes home for being inactive.
+- **Channel points and cosmetics**: change prices, switch rewards off, add your own, remove any. A reward can give an item the viewer types, a random one, a certain one, a nameplate, a turn on the fence, an action, another world, or a look for their ostrich.
+- **Activity**: **Add column**, then the funnel to choose what it shows. Click its name to rename it, the cross to delete it. Drag the six dots to move it.
+- **Panels**: drag the gaps between navigation, preview, activity and settings to resize them, and double-click a gap for the normal size. Click a heading in the navigation to fold it. Everything is remembered.
+- **Find a setting** is at the bottom of the navigation.
+- **App and storage** > **Close to system tray**: the close button puts Ostrich Farm next to the clock and everything keeps running. Click the icon, or start Ostrich Farm again, to bring it back.
+- **Scenes** > **Shortcuts**: any key with Ctrl, Alt or Shift for each preset. On Windows they also work while a game is in front.
+- **Scene** > **Signs** and **Fonts**: click a sign in the preview to change its text, size, font, colours and place, or add your own. Fonts for names, bubbles and signs, including those installed in Windows.
+- The vehicle has a secret page that is in no menu and no search. Click the **vehicle** in the preview, then **Drive**: W A S D or arrows, Space to slide, Esc to stop, or a controller. It breaks fences, knocks over props, pushes barrels and crates and bounces ostriches. All of it is undone when the world changes.
+- A chatter who is **banned or timed out** on Twitch is abducted by a UFO.
+- Chat: `!lurk` lies down in the barn until the next message. **Put to bed** (Ostriches > Now) does the same.
+- **Climb the barn**, **Dance**, **Run** and **Fence Time** are rewards under **Channel points and cosmetics**. How long an ostrich stays on the barn is under **Shows and arrivals** > **Barn**.
+- Chat bubbles: **Shows and arrivals** > **Bubbles**.
+- Who goes to bed, who goes home, and who makes room: **Dashboard** > **Population**.
+- **Change the world** lets a viewer type the name of a world for 5000 points. Afterwards nobody can change it for two minutes; those points go back. A change waits for the ostrich on the fence, a minute at most. **New look for my ostrich** is also there, switched off at first.
+
+## Automatic camera and fence shows
+
+- An ostrich with a nameplate walks in: the camera goes to **Gate** for 8 seconds.
+- Someone subscribes, resubscribes or gifts: the camera goes to **Foreground**, and their ostrich jumps on the front fence for 30 seconds with their message in a speech bubble. One at a time, the others wait in line. Plated arrivals are skipped until the line is empty.
+- Afterwards the camera returns to your own view. Move it yourself during a shot and it stays with you.
+- Times, presets, text size, blocked words and tests are under **Shows and arrivals**.
+
+- While somebody is on the fence, everyone else and their names fade. How much is under **Shows and arrivals** > **Fade everyone else**.
+
+## Overlays: alerts over the stream
+
+The **Overlays** page lists what happens for follows, subs, resubs, gifts, bits, raids, channel points, first visits and UFO abductions. Each row has its duration, a test, an on/off switch and **Editor**. Click the row to say when the alert appears. Alerts you added can be deleted; the included ones can only be switched off.
+
+The **Editor** holds everything you see and hear:
+
+- a **sound**: one of nine included, a file on your computer, or a link to a sound file
+- a **picture or GIF**: a file or a link
+- a **video**: a YouTube link, a direct link, or a file. **Show the video** off plays only its sound
+- **text** with details such as `{name}`, `{viewers}`, `{length}`, `{streak}`, `{tier}`, `{gifts}`, `{bits}`, `{message}`
+- the chatter's **ostrich as a talking head**, in its own colors and cosmetics
+
+Text can be bold, italic, underlined, raised or lowered, with its own font, size and color for single words. **Capsules** put a text, or everything, in a speech bubble, cloud, wooden sign, ribbon, comic burst, or a picture of yours (PNG, SVG). They grow with the text. Drag and resize every part. Add several alerts for one event with a minimum, for example a bigger show for raids from 100 viewers.
+
+Some YouTube videos do not allow playback on other pages; the alert then says so. Alerts for follows need one more Twitch permission, so a sign-in from version 0.7 or earlier has to be repeated once.
+
+## Only their own words
+
+An ostrich stands for a real chatter, so it never says anything that chatter did not write. Subs without a message get no speech bubble, the beak of the talking ostrich moves only while the viewer's own message is on screen, and tests with a text use an invented viewer.
+
+## Worlds
+
+- **Scene** > **Worlds**: 28 looks for the farm, thirteen genres and fifteen holidays. Click a picture to change. Each world has its own transition, and ostriches carry on through it.
+- **Scene** > **Game Link**: tie an `.exe` to a world. Pick a running program, browse for the file, or type its name, choose a world, and press **Add program**. The world comes when the program runs and your own returns when it closes. If several are open, the one in front decides.
+- **Scene** > **Light**: time of day and day length. Only shown in worlds that do not bring their own light.
+- **Pizza Town**: choose the toppings of its pizza signs under **Scene** > **Signs** > **Toppings**, for one sign or all of them.
+- A world picked by hand while a listed program runs stays until another listed program takes over or this one closes.
+- Colours, light, weather and lamps are in `game/config/worlds.json`. Models are in `game/assets/models/worlds`, made by `tools/build_worlds.py`.
+- Photograph them with `<godot.exe> --path game -- --world-sheet=C:\temp\worlds` (add `--effects` for the transitions).
+
+## Nameplates
+
+Shown automatically: what the viewer chose, else Broadcaster, else Moderator, else VIP, else their latest raid, else first-time, else a plain name.
+
+- Two can be unlocked with channel points: Neon Nights and Royal Gold.
+- Raids take the ten raid designs in turn. Everyone from one raid gets the same one, with the raiding channel's name.
+- Try it: **Developer tools** > **Simulated raid**.
+- Switches are on **Names and raids**. Designs, names, colours and prices are in `game/config/nameplates.json` and `game/assets/nameplates` (640x192 PNG).
+- Photograph them all with `<godot.exe> --path game -- --nameplate-sheet=C:\temp\plates.png`
+
+## Cosmetics and editing a chatter
+
+- **Ostriches** page: find any chatter, in the farm or not, and change colours, size, cosmetics, personality and statistics.
+- **Channel points and cosmetics** page: the rewards, the look of all ostriches, a tester, and recent redemptions. One ostrich can have its own look under **Ostriches** > **Cosmetics**.
+- Items, rewards and costs are in `game/config/cosmetics.json`. New item: add a `.glb` bound to the ostrich skeleton in `game/assets/models/cosmetics` and one line in that file.
+- Every item can be photographed with `<godot.exe> --path game -- --cosmetic-sheet=C:\temp\items`
+
+## Looks and filters
+
+**Channel points and cosmetics** > **Looks**: Normal, Voxel, Wire frame, Skeleton, X-ray, Cartoon, Hologram, Gold statue, Balloon animal, Folded paper, or a mix in which every chatter keeps one look. Colors, cosmetics and names stay.
+
+The **Graphics** page, under Setup, has three parts.
+
+- **Filter:** 18 filters for the whole picture, with a strength. Speech bubbles stay sharp; names are part of the picture.
+- **Picture:** brightness, contrast, color, warmth, dark corners, grain, sharpening, color fringes, depth blur, glow, fog, soft shadows, weather.
+- **Performance:** ready-made levels, resolution, shadows, edge smoothing, grass, decisions per minute, and measurements.
+
+## Timing and load
+
+**Developer tools** > **Timing and load** shows processor, RAM, frame times and graphics card (now, average, peak), how long the start took, and how long each world needed until it was ready. **Record** writes a line every few seconds to a file for Excel. **Copy report** makes a short text for a message.
+
+## Bottom overlay
+
+The camera **Bottom overlay** is made for the lower edge of a stream. The background is transparent, the view is straight from the front, and the ostriches stay in a strip along the bottom. It fits any picture shape. Its button, size, scenery and shadows are under **Overlays** > **Bottom overlay**. Choose any other scene to leave. Automatic camera moves pause while it is on.
+
+## OBS
+
+Everything can be added in two ways, all under **Twitch and OBS**.
+
+**Browser sources.** Add a Browser source, paste the address and enter the size shown there. All three can be used at once.
+
+| Address | Shows |
+|---|---|
+| `http://localhost:47820/farm` | The farm with the chosen camera |
+| `http://localhost:47820/bottom` | The bottom overlay, always transparent, with a camera of its own |
+| `http://localhost:47820/overlays` | The alerts, with sound |
+
+They keep running while Ostrich Farm is minimized or in the tray. Nothing is drawn for a source nobody uses. While the bottom overlay source is in use, ostriches stay near the front fence; this can be switched off. Farm and bottom overlay cost more work than capturing a window, because every frame is packed and unpacked. Frame rate, resolution and sharpness can be set.
+
+**Windows.** The broadcast window takes the least work.
+
+- Normal picture: add a **Window Capture** source, choose "Ostrich Farm Broadcast", and set Window Match Priority to "Window title must match". Do not minimise that window.
+- Transparent picture: add a **Game Capture** source, set Mode to "Capture specific window", choose "Ostrich Farm Broadcast" and switch on **Allow Transparency**. If it stays black, set "Behind a transparent picture" to green, use Window Capture, and add a Color Key filter in OBS.
+- Overlays: **Show overlay window**, then capture "Ostrich Farm Overlays". Choose a green background and add a Color Key filter. The window uses Microsoft Edge, or Chrome if Edge is missing. If OBS also has the browser source, only OBS plays the sound.
+
+## Camera (in the live preview)
+
+| Input | Action |
+|---|---|
+| Right-drag | Look around. Hold W A S D Q E to move, Shift for faster |
+| Middle-drag | Pan |
+| Alt + left-drag | Orbit |
+| Wheel | Move closer or away |
+| Left click | Select an ostrich |
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `core/` | The simulation. Plain C#, no Godot. |
+| `game/` | The Godot project: rendering, windows, assets |
+| `game/config/` | Behaviors, palettes, props, scenes, default settings. Edit and restart. |
+| `tests/` | Automated tests |
+| `tools/build_assets.py`, `tools/build_cosmetics.py`, `tools/build_nameplates.py` | Generate every model and nameplate |
+| `docs/` | Design and phase report |
+| `%APPDATA%\OstrichFarm` | Your database, backups and logs |
+
+## Testing
+
+    dotnet run --project tests
+    <godot.exe> --path game -- --smoke-test=C:\temp\farm --database=C:\temp\farm\test.db
+    <godot.exe> --path game -- --pose-sheet=C:\temp\poses
+
+The smoke test drives the real app, writes `report.txt` and screenshots, and exits with 0 if everything passed. Run it twice with the same database to check persistence. Always pass `--database` so that it does not use your real one.

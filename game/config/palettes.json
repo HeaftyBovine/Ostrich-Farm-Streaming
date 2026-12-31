@@ -1,0 +1,13 @@
+{
+  "palettes": [
+    { "id": "classic_black", "weight": 3.0, "feather": "#2a2624", "plume": "#ece6d8", "neck": "#cfa596", "legs": "#c39c8c", "beak": "#c08f6a" },
+    { "id": "ash_brown",     "weight": 2.5, "feather": "#7a6350", "plume": "#cdbfa8", "neck": "#b9a08c", "legs": "#a58d7c", "beak": "#a58560" },
+    { "id": "slate_gray",    "weight": 1.6, "feather": "#6c6c6c", "plume": "#d9d9d4", "neck": "#a9adb2", "legs": "#8f9298", "beak": "#8f8577" },
+    { "id": "sand_tan",      "weight": 1.6, "feather": "#b59468", "plume": "#efe3c8", "neck": "#d8b99c", "legs": "#c4a184", "beak": "#b98b58" },
+    { "id": "cream",         "weight": 1.0, "feather": "#e2d3b2", "plume": "#f7f1e2", "neck": "#dcbfa8", "legs": "#c9a78f", "beak": "#c4965f" },
+    { "id": "white",         "weight": 0.8, "feather": "#e9e7e2", "plume": "#fbfaf6", "neck": "#dbb8ab", "legs": "#cda596", "beak": "#d09f74" },
+    { "id": "pink_neck",     "weight": 1.4, "feather": "#332c2b", "plume": "#efe7de", "neck": "#d68f86", "legs": "#cf8a80", "beak": "#c57f66" },
+    { "id": "blue_neck",     "weight": 1.4, "feather": "#2e2d30", "plume": "#e6e4df", "neck": "#8c9fae", "legs": "#8696a3", "beak": "#97907f" },
+    { "id": "chocolate",     "weight": 1.4, "feather": "#4d3627", "plume": "#d9c8ae", "neck": "#bb9684", "legs": "#a98472", "beak": "#a97c55" }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  // Which plate is shown: the one the viewer chose, else broadcaster, else moderator, else VIP, else their latest raid,
+  // else first-time, else a plain name. "image" defaults to the id (assets/nameplates/<id>.png).
+  // caption: small line under the name. {raider} is the channel that raided.
+  "plates": [
+    { "id": "neon",          "name": "Neon Nights",  "kind": "redeemable", "text": "#ffffff", "outline": "#3a0f5e" },
+    { "id": "royal_gold",    "name": "Royal Gold",   "kind": "redeemable", "text": "#fff1c4", "outline": "#3d0a22" },
+
+    { "id": "broadcaster",   "name": "Broadcaster",  "kind": "broadcaster", "text": "#ffffff", "outline": "#5c0d12", "caption": "Broadcaster" },
+    { "id": "moderator",     "name": "Moderator",    "kind": "moderator",  "text": "#ffffff", "outline": "#0c3d20", "caption": "Moderator" },
+    { "id": "vip",           "name": "VIP",          "kind": "vip",        "text": "#ffffff", "outline": "#7a1254", "caption": "VIP" },
+    { "id": "first_timer",   "name": "First Timer",  "kind": "firstTime",  "text": "#5b3218", "outline": "#fff7e6", "caption": "First time here!" },
+
+    // Raids use these in order, so ten raids in a row all look different.
+    { "id": "raid_pirate",   "name": "Pirate Raid",   "kind": "raid", "text": "#ffe9bf", "outline": "#0c1322", "caption": "Raided with {raider}" },
+    { "id": "raid_ufo",      "name": "UFO Raid",      "kind": "raid", "text": "#d8ffcf", "outline": "#1b1540", "caption": "Raided with {raider}" },
+    { "id": "raid_viking",   "name": "Viking Raid",   "kind": "raid", "text": "#fff4df", "outline": "#2f1d0e", "caption": "Raided with {raider}" },
+    { "id": "raid_ocean",    "name": "Ocean Raid",    "kind": "raid", "text": "#ffffff", "outline": "#0b4666", "caption": "Raided with {raider}" },
+    { "id": "raid_dragon",   "name": "Dragon Raid",   "kind": "raid", "text": "#ffeec2", "outline": "#38090d", "caption": "Raided with {raider}" },
+    { "id": "raid_storm",    "name": "Storm Raid",    "kind": "raid", "text": "#ffffff", "outline": "#141c29", "caption": "Raided with {raider}" },
+    { "id": "raid_stampede", "name": "Stampede Raid", "kind": "raid", "text": "#4a2a10", "outline": "#fbe6c0", "caption": "Raided with {raider}" },
+    { "id": "raid_ninja",    "name": "Ninja Raid",    "kind": "raid", "text": "#ffffff", "outline": "#0a0a0c", "caption": "Raided with {raider}" },
+    { "id": "raid_knight",   "name": "Knight Raid",   "kind": "raid", "text": "#ffffff", "outline": "#1a2747", "caption": "Raided with {raider}" },
+    { "id": "raid_slime",    "name": "Slime Raid",    "kind": "raid", "text": "#ffffff", "outline": "#26183c", "caption": "Raided with {raider}" }
+  ],
+  "rewards": [
+    { "id": "plate_neon", "title": "Ostrich: Neon Nights nameplate", "cost": 10000, "plate": "neon" },
+    { "id": "plate_gold", "title": "Ostrich: Royal Gold nameplate",  "cost": 20000, "plate": "royal_gold" }
+  ]
+}

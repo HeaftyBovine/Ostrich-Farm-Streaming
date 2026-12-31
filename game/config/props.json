@@ -1,0 +1,27 @@
+{
+  // colliders: boxes [centreX, centreY, centreZ, sizeX, sizeY, sizeZ]. They shape the navigation mesh now
+  // and become physics bodies in Phase 4.
+  "types": {
+    "fence":        { "model": "fence",        "colliders": [[0, 0.65, 0, 2.55, 1.3, 0.25]] },
+    "gatepost":     { "model": "gatepost",     "colliders": [[0, 1.2, 0, 0.35, 2.4, 0.35]] },
+    "barn":         { "model": "barn",         "colliders": [[0, 1.65, -3, 8.2, 3.3, 0.2], [-4, 1.65, 0, 0.2, 3.3, 6.2], [4, 1.65, 0, 0.2, 3.3, 6.2], [-3.55, 1.5, 3.2, 2.2, 3, 0.4], [3.55, 1.5, 3.2, 2.2, 3, 0.4], [-2.5, 0.5, -2.3, 2.2, 1, 0.7]] },
+    "silo":         { "model": "silo",         "colliders": [[0, 4, 0, 3.4, 8, 3.4]] },
+    "windmill":     { "model": "windmill",     "colliders": [[0, 4, 0, 2.4, 8, 2.4]] },
+    "feed_trough":  { "model": "feed_trough",  "colliders": [[0, 0.45, 0, 5.1, 0.9, 0.85]] },
+    "water_trough": { "model": "water_trough", "colliders": [[0, 0.4, 0, 2.75, 0.8, 1.0]] },
+    "hay_rack":     { "model": "hay_rack",     "colliders": [[0, 0.65, 0, 2.6, 1.3, 1.0]] },
+    "hay_bale":     { "model": "hay_bale",     "colliders": [[0, 0.35, 0, 1.25, 0.7, 0.8]] },
+    "hay_round":    { "model": "hay_round",    "colliders": [[0, 0.7, 0, 1.25, 1.4, 1.4]] },
+    "crate":        { "model": "crate",        "colliders": [[0, 0.5, 0, 1, 1, 1]] },
+    "barrel":       { "model": "barrel",       "colliders": [[0, 0.5, 0, 0.85, 1, 0.85]] },
+    "tractor":      { "model": "tractor",      "colliders": [[0, 1, 0.1, 2.0, 2, 3.4]] },
+    "scarecrow":    { "model": "scarecrow",    "colliders": [[0, 1, 0, 0.5, 2, 0.5]] },
+    "sign":         { "model": "sign",         "colliders": [[0, 1, 0, 2.1, 2, 0.3]] },
+    "tree_broad":   { "model": "tree_broad",   "colliders": [[0, 1, 0, 0.8, 2, 0.8]] },
+    "tree_tall":    { "model": "tree_tall",    "colliders": [[0, 1, 0, 1.2, 2, 1.2]] },
+    "bush":         { "model": "bush" },
+    "rock":         { "model": "rock" },
+    "flowers":      { "model": "flowers" },
+    "cloud":        { "model": "cloud" }
+  }
+}

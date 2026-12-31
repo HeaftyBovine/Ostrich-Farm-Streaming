@@ -1,0 +1,14 @@
+{
+  // Rewards that make the ostrich do something. The ones that give items are in cosmetics.json and nameplates.json.
+  // These are only the first set: the streamer changes them under "Channel points".
+  "rewards": [
+    { "id": "climb_barn", "title": "Climb the barn", "cost": 2000, "kind": "roof" },
+    { "id": "fence_time", "title": "Fence Time",     "cost": 1500, "kind": "fence", "askText": true },
+    { "id": "dance",      "title": "Dance",          "cost": 300,  "kind": "behavior", "behavior": "dance", "hold": true },
+    { "id": "run",        "title": "Run",            "cost": 300,  "kind": "behavior", "behavior": "run", "hold": true },
+    // The viewer types the name of a world, for example "Pirate Cove".
+    { "id": "change_world", "title": "Change the world", "cost": 5000, "kind": "world", "pause": 120 },
+    // Off at first. The viewer types a look, for example "Gold".
+    { "id": "ostrich_look", "title": "New look for my ostrich", "cost": 3000, "kind": "look", "enabled": false }
+  ]
+}

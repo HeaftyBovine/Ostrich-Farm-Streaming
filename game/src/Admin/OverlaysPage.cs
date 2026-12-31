@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Godot;
+using OstrichFarm.Core.Alerts;
+using OstrichFarm.Core.Events;
+using OstrichFarm.Game.Systems;
+
+namespace OstrichFarm.Game.Admin;
+
+/// <summary>What appears over the stream for each kind of event. Shows either the list of alerts or one alert, never both.</summary>
+public sealed partial class OverlaysPage : Page
+{
+    public override string Title => "Overlays";
+    private static readonly (AlertKind Kind, string Name, string Amount, string Icon)[] Kinds = [(AlertKind.Follow, "Somebody follows", "", "heart"), (AlertKind.Subscription, "New subscription", "", "star"), (AlertKind.Resub, "Resub", "Months", "star"), (AlertKind.Gift, "Gifted subs", "Gifts", "gift"), (AlertKind.Cheer, "Bits", "Bits", "bits"), (AlertKind.Raid, "Raid", "Viewers", "people"), (AlertKind.Reward, "Channel point reward", "", "clock"), (AlertKind.FirstVisit, "First visit to the farm", "", "door"), (AlertKind.Ban, "UFO abduction", "", "ufo")];
+    private static (AlertKind Kind, string Name, string Amount, string Icon) Of(Alert a) => Kinds.First(k => k.Kind == a.Kind);
+    private AlertHost H => S.Alerts; private Alert? _open; private LayoutEditor? _editor; private Label _info = null!; private Control _list = null!, _edit = null!; private Action _fill = () => { };
+    private Alert A => _open ?? H.Book.All.FirstOrDefault() ?? AlertBook.Fresh(AlertKind.Raid);
+    private void Edit(Func<Alert, Alert> f) { if (_open is not { } a) return; var n = f(a); if (H.Book.Save(n) == null) _open = H.Book.Get(n.Id); }
+
+    private void Try(Alert a) { if (!H.ObsConnected && !H.WindowConnected) { _info.Text = H.OpenWindow() ?? "The overlay window is opening. The test follows."; } else _info.Text = ""; H.Director.Test(a, AlertFacts.Sample(a, AlertForms.Tester)); }
+
+    protected override void Build()
+    {
+        BuildHeader(); _info = Add(Ui.Note("")); OnLive(() => { if (H.WindowConnected && _info.Text.StartsWith("The overlay window is opening")) _info.Text = ""; _info.Visible = _info.Text != ""; });
+        var list = Add(new VBoxContainer()); _list = list; Block(list, List); var edit = Add(new VBoxContainer { Visible = false }); _edit = edit; Block(edit, Editor);
+        H.Book.Changed += _ => { if (_open != null) _open = H.Book.Get(_open.Id); CallDeferred(MethodName.Refill); }; OnRefresh(() => { _list.Visible = _open == null; _edit.Visible = Header!.Visible = _open != null; });
+    }
+    private void Refill() { _fill(); Refresh(); }
+    /// <summary>Opens one alert, or the list with null.</summary>
+    private void Open(string? id) { GetViewport().GuiReleaseFocus(); _open = id == null ? null : H.Book.Get(id); Refill(); ScrollVertical = 0; }
+
+    /// <summary>Always in sight: which alert is being changed, and the way back.</summary>
+    private void BuildHeader()
+    {
+        var box = new PanelContainer { Visible = false }; box.AddThemeStyleboxOverride("panel", Ui.Box(() => new Color(Ui.Accent, .17f), 7, 8, 7)); var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", 6); box.AddChild(v); var h = new HBoxContainer(); v.AddChild(h); Header = box;
+        h.AddChild(Ui.Button("All alerts", () => Open(null), "Back to the list", "back", "FlatButton")); h.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }); h.AddChild(Ui.Button("Play", () => Try(A), "Play it now with an invented event", "play", "PrimaryButton")); h.AddChild(Ui.Button("Editor", OpenEditor, "Words, capsules, picture, sound, video and places", "layout"));
+        var r = new HBoxContainer(); v.AddChild(r); var pic = new TextureRect { StretchMode = TextureRect.StretchModeEnum.KeepCentered, CustomMinimumSize = new Vector2(28, 0) }; Ui.Paint(() => pic.Modulate = Ui.Accent); r.AddChild(pic); var which = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, FitToLongestItem = false, TooltipText = "The alert you are changing. Choose another one here." }; which.AddThemeFontOverride("font", Ui.BoldFont); which.AddThemeFontSizeOverride("font_size", 18); r.AddChild(which);
+        which.ItemSelected += i => Open(H.Book.All[(int)i].Id); var on = new CheckButton { TooltipText = "On or off" }; on.Toggled += x => Edit(a => a with { Enabled = x }); r.AddChild(on);
+        OnRefresh(() => { pic.Texture = Icons.Get(Of(A).Icon, 22); on.SetPressedNoSignal(A.Enabled); if (which.GetPopup().Visible) return; which.Clear(); int at = 0; foreach (var a in H.Book.All) { if (a.Id == A.Id) at = which.ItemCount; which.AddItem(a.Name); } if (which.ItemCount > 0) which.Select(at); });
+    }
+
+    // ---- The list ----------------------------------------------------------------------------------
+
+    private static string Contents(Alert a)
+    {
+        var l = new List<string>(); if (a.Sound != "") l.Add("sound"); if (a.Picture != "") l.Add("picture"); if (a.Media != "") l.Add("video"); if (a.Headline.Visible || a.Details.Visible || a.Message.Visible) l.Add("text"); if (a.Head.Visible) l.Add("talking ostrich"); return l.Count == 0 ? "empty" : string.Join(", ", l);
+    }
+
+    private void List()
+    {
+        var state = Add(Ui.Note("")); OnLive(() => state.Text = H.Problem != "" ? H.Problem : H.Director.Current is { } c ? $"On screen: {c.Alert.Name}{(H.Director.Waiting > 0 ? $", {H.Director.Waiting} waiting" : "")}" : !H.ObsConnected && !H.WindowConnected ? "Nothing shows alerts right now. Add the browser source to OBS, or open the overlay window." : H.ObsConnected ? "Ready. OBS is connected." : "Ready. The overlay window is open.");
+        Primary("Set up in OBS", () => Panel.OpenPage("Twitch and OBS").OpenPart(StreamPage.SourcesPart));
+        Section("Your alerts"); Note("Click an alert to say when it appears. Everything you see and hear is changed in its editor."); var list = Add(new VBoxContainer()); string shown = "";
+        _fill = () =>
+        {
+            string sig = string.Join('|', H.Book.All.Select(a => a.Id + a.Name + a.Kind + a.Min + a.Enabled + a.Seconds + a.Length + Contents(a))); if (sig == shown) return; shown = sig; foreach (var c in list.GetChildren()) { list.RemoveChild(c); c.QueueFree(); }
+            foreach (var a in H.Book.All)
+            {
+                string id = a.Id; var k = Of(a); var box = new PanelContainer { ThemeTypeVariation = "Well" }; list.AddChild(box); var rows = new VBoxContainer(); rows.AddThemeConstantOverride("separation", 2); box.AddChild(rows); var h = new HBoxContainer(); h.AddThemeConstantOverride("separation", 2); rows.AddChild(h);
+                // The whole row is the button; the labels on it let the mouse through.
+                var go = Ui.Button("", () => Open(id), $"Change {a.Name}", null, "FlatButton"); go.SizeFlagsHorizontal = SizeFlags.ExpandFill; go.CustomMinimumSize = new Vector2(0, 46); h.AddChild(go); var inside = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore }; inside.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, LayoutPresetMode.Minsize, 0); inside.OffsetLeft = 10; inside.AddThemeConstantOverride("separation", 12); go.AddChild(inside);
+                var pic = new TextureRect { Texture = Icons.Get(k.Icon, 22), StretchMode = TextureRect.StretchModeEnum.KeepCentered, MouseFilter = MouseFilterEnum.Ignore, Modulate = a.Enabled ? Ui.Accent : Ui.Dim }; inside.AddChild(pic); var t = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center }; t.AddThemeConstantOverride("separation", -2); inside.AddChild(t);
+                var name = Ui.Label(a.Name, a.Enabled ? null : Ui.Dim); name.AddThemeFontOverride("font", Ui.BoldFont); name.ClipText = true; t.AddChild(name); string when = (a.Included ? "" : k.Name + (a.Min > 1 && k.Amount != "" ? $", from {a.Min} {k.Amount.ToLowerInvariant()}" : "") + ": ") + Contents(a); var what = Ui.Label(a.Enabled ? char.ToUpper(when[0]) + when[1..] : "Off", Ui.Dim, 13); what.ClipText = true; t.AddChild(what);
+                var on = new CheckButton { ButtonPressed = a.Enabled, TooltipText = "On or off" }; h.AddChild(on); on.Toggled += v => { if (H.Book.Get(id) is { } x) H.Book.Save(x with { Enabled = v }); };
+                var tools = new HBoxContainer(); tools.AddThemeConstantOverride("separation", 4); rows.AddChild(tools); var stay = Ui.Label("Stays", Ui.Dim, 14); stay.CustomMinimumSize = new Vector2(44, 0); stay.HorizontalAlignment = HorizontalAlignment.Right; tools.AddChild(stay); var (time, _) = AlertForms.Duration(() => H.Book.Get(id), x => H.Book.Save(x)); time.SizeFlagsHorizontal = SizeFlags.ExpandFill; tools.AddChild(time);
+                tools.AddChild(Ui.Button("", () => { if (H.Book.Get(id) is { } x) Try(x); }, "Play it now with an invented event", "play", "FlatButton")); tools.AddChild(Ui.Button("Editor", () => { Edited(id); }, $"Open {a.Name} in the editor", "layout")); if (!a.Included) tools.AddChild(Ui.Button("", () => Ask(id), $"Delete {a.Name}", "trash", "FlatButton"));
+            }
+        }; OnRefresh(() => _fill());
+        var add = Buttons(("Add alert", () => { var a = AlertBook.Fresh(AlertKind.Raid) with { Id = "alert_" + Guid.NewGuid().ToString("N")[..10], Name = "New alert", Min = 50 }; H.Book.Save(a); Open(a.Id); }), ("Bring back originals", () => H.Book.AddMissingDefaults())); var back = add.GetChild<Control>(1); OnRefresh(() => back.Visible = H.Book.DefaultsMissing);
+        Section("All alerts"); Toggle("Show alerts", () => S.Settings.Current.Alerts.Enabled, v => S.Settings.Change(s => s.Alerts.Enabled = v)); Slider("Volume of all alerts", 0, 100, 1, () => S.Settings.Current.Alerts.Volume * 100, v => S.Settings.Change(s => s.Alerts.Volume = (float)v / 100), "%"); Number("Pause between alerts", 0, 60, 1, () => S.Settings.Current.Alerts.Pause, v => S.Settings.Change(s => s.Alerts.Pause = (float)v), "s"); Buttons(("Skip this one", () => H.Director.Skip()), ("Stop all", () => H.Director.Clear()));
+        Bottom();
+    }
+
+    // ---- One alert ---------------------------------------------------------------------------------
+
+    private void Editor()
+    {
+        LineEdit Line(string name, string hint, Func<string> get, Action<string> set, int max = 500) { var e = new LineEdit { PlaceholderText = hint, MaxLength = max, CustomMinimumSize = new Vector2(230, 0) }; Row(name, null, e); e.TextChanged += t => set(t); OnRefresh(() => { if (!e.HasFocus() && e.Text != get()) e.Text = get(); }); return e; }
+        Section("When"); Line("Name", "", () => A.Name, t => { if (t.Trim() != "") Edit(a => a with { Name = t }); }, 60); Choice("Happens on", Kinds.Select(k => k.Name).ToArray(), () => Array.FindIndex(Kinds, k => k.Kind == A.Kind), i => Edit(a => a with { Kind = Kinds[i].Kind }));
+        var min = Number("At least", 0, 1_000_000, 1, () => A.Min, v => Edit(a => a with { Min = (int)v })); min.TooltipText = "Of several alerts for one event, the one with the highest fitting number is used. Equal ones take turns by chance."; OnRefresh(() => { string u = Of(A).Amount; min.GetParent<Control>().Visible = u != ""; min.CustomMinimumSize = new Vector2(170, 0); min.Format = u == "" ? "" : "%s " + u.ToLowerInvariant(); });
+        var reward = new OptionButton { CustomMinimumSize = new Vector2(200, 0), FitToLongestItem = false }; Row("Reward", null, reward); reward.ItemSelected += i => Edit(a => a with { Reward = i == 0 ? "" : S.Rewards.All[(int)i - 1].Id }); OnRefresh(() => { reward.GetParent<Control>().Visible = A.Kind == AlertKind.Reward; reward.Clear(); reward.AddItem("Every reward"); foreach (var r in S.Rewards.All) reward.AddItem(r.Title); reward.Select(Math.Max(0, S.Rewards.All.ToList().FindIndex(r => r.Id == A.Reward) + 1)); });
+
+        Section("What it shows"); Primary("Open the editor", OpenEditor); Note("Words and their formatting, capsules, picture, sound, video, the talking ostrich and all places are in the editor."); foreach (var (part, name) in new[] { ("headline", "Headline"), ("details", "Details"), ("message", "Message of the viewer"), ("frame", "Capsule behind everything") }) Toggle(name, () => A[part].Visible, v => Edit(a => a.With(part, a[part] with { Visible = v })));
+        Section("Talking ostrich"); Toggle("Show the chatter's ostrich", () => A.Head.Visible, v => Edit(a => a with { Head = a.Head with { Visible = v } }), "A close view of their ostrich in its own colors and cosmetics. Its beak only moves while the viewer's own message is shown."); Note("Also works for people who are not on the farm. Anonymous gifts have no ostrich.");
+        Section("Timing"); var (stay, sync) = AlertForms.Duration(() => A, n => Edit(_ => n)); stay.CustomMinimumSize = new Vector2(190, 0); Row("Stays for", null, stay); OnRefresh(sync); var secs = Number("Exactly", 1, 600, 1, () => A.Seconds, v => Edit(a => a with { Seconds = (float)v }), "s"); var most = Number("At most", 1, 3600, 1, () => A.MaxSeconds, v => Edit(a => a with { MaxSeconds = (float)v }), "s"); OnRefresh(() => { secs.GetParent<Control>().Visible = A.Length == AlertLength.Seconds; most.GetParent<Control>().Visible = !secs.GetParent<Control>().Visible; });
+        Choice("Entrance", ["None", "Fade in", "Slide in", "Pop", "Bounce"], () => (int)A.Entrance, i => Edit(a => a with { Entrance = (AlertEntrance)i }));
+        var gone = Add(Ui.Button("Delete this alert", () => Ask(A.Id), null, "trash")); OnRefresh(() => gone.Visible = _open is { Included: false });
+    }
+
+    // ---- Deleting and editing ----------------------------------------------------------------------
+
+    private ConfirmationDialog? _ask; private string _asked = "";
+    private void Ask(string id)
+    {
+        if (H.Book.Get(id) is not { Included: false } a) return; _asked = id; if (_ask == null) { _ask = new ConfirmationDialog { Title = "Delete alert", OkButtonText = "Delete", CancelButtonText = "Keep" }; AddChild(_ask); _ask.Confirmed += () => { if (_open?.Id == _asked) Open(null); H.Book.Remove(_asked); }; }
+        _ask.DialogText = $"Delete \"{a.Name}\"? This cannot be undone."; _ask.Theme = Panel.Theme; _ask.PopupCentered();
+    }
+    /// <summary>For the acceptance test: deletes without asking.</summary>
+    public void Delete(string id) { if (_open?.Id == id) Open(null); H.Book.Remove(id); }
+
+    private void OpenEditor() { if (_open != null) Edited(_open.Id); }
+    private void Edited(string id)
+    {
+        if (_editor == null || !IsInstanceValid(_editor)) { _editor = new LayoutEditor(); Panel.AddChild(_editor); _editor.Setup(S); _editor.Switched += x => { if (_open != null) Open(x); }; } _editor.Edit(id);
+    }
+    /// <summary>For pictures and the acceptance test.</summary>
+    public LayoutEditor Show(string? id, bool editor) { Open(id); if (editor) OpenEditor(); return _editor!; }
+
+    // ---- The view for the lower edge ----------------------------------------------------------------
+
+    public const string BottomSection = "Bottom overlay";
+    private void Bottom()
+    {
+        Section(BottomSection); var over = S.Settings.Current; var state = Add(Ui.Note("")); OnLive(() => state.Text = over.Overlay.Active ? "On. The background is transparent and the ostriches stay in a strip along the bottom. Choose any other scene to leave." : "A view for the lower edge of your stream: seen from the front, transparent, with everybody close to the bottom.");
+        Buttons(("Use the bottom overlay", () => { if (S.Camera.Presets().Select(p => p.Preset).FirstOrDefault(p => p.Overlay && p.AutoFit) is { } p) S.Camera.Apply(p, false); }));
+        Slider("Size of the ostriches", 50, 300, 5, () => over.Overlay.Size * 100, v => S.Settings.Change(s => s.Overlay.Size = (float)v / 100), "%", "Larger ostriches also get a narrower strip to walk in, so nobody leaves the picture.");
+        Choice("Show with them", ["The front fence", "Nothing", "Everything on the farm"], () => (int)over.Overlay.Scenery, v => S.Settings.Change(s => s.Overlay.Scenery = (Core.Config.OverlayScenery)v)); Toggle("Shadows on the ground", () => over.Overlay.Shadows, v => S.Settings.Change(s => s.Overlay.Shadows = v)); Note("The fence always appears while somebody is standing on it. It is also a browser source of its own: see Set up in OBS.");
+    }
+    /// <summary>Opens the list at the bottom overlay.</summary>
+    public void ShowBottom() { Open(null); if (Entries.FirstOrDefault(e => e.Section == BottomSection) is { } e) Find(e); }
+}

@@ -1,0 +1,4 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* A picture meant for the bottom edge stays there, whatever the size of the source. */
+.bottom canvas { object-position: 50% 100%; }

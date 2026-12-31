@@ -1,0 +1,35 @@
+{
+  // weight: base chance. traits: exponent, 0.5 is neutral. needs: positive grows with the need squared.
+  // effects: change per second while performing. See docs/DESIGN.md, "Behavior state machine".
+  "behaviors": [
+    { "id": "idle",        "priority": "idle",   "weight": 1.0, "duration": [2, 6],   "animation": "idle", "traits": { "energy": -0.5, "laziness": 0.4 } },
+    { "id": "look_around", "priority": "idle",   "weight": 0.9, "duration": [3, 6],   "animation": "look_around", "traits": { "curiosity": 0.6 }, "effects": { "curiosity": -0.03 } },
+    { "id": "walk",        "priority": "idle",   "weight": 2.0, "duration": [0.5, 2], "target": "wander", "distance": [3, 12], "animation": "idle", "effects": { "boredom": -0.05 } },
+    { "id": "run",         "priority": "idle",   "weight": 0.7, "duration": [0.5, 1], "target": "wander", "distance": [8, 20], "gait": "run", "traits": { "energy": 1.0, "laziness": -0.8 }, "needs": { "boredom": 2.5 }, "effects": { "boredom": -0.5 }, "cooldown": [10, 25] },
+    { "id": "sprint",      "priority": "idle",   "weight": 0.35, "duration": [1, 2],  "target": "wander", "distance": [14, 26], "gait": "sprint", "traits": { "energy": 1.4, "mischievousness": 0.6, "laziness": -1.0 }, "needs": { "boredom": 3 }, "effects": { "boredom": -0.6, "fatigue": 0.05 }, "animation": "flap", "cooldown": [30, 70] },
+    { "id": "rest",        "priority": "needs",  "weight": 1.0, "duration": [15, 40], "target": "wander", "distance": [1, 5], "animation": "rest", "traits": { "laziness": 0.9, "energy": -0.5 }, "needs": { "fatigue": 2.5 }, "effects": { "fatigue": -0.02 }, "cooldown": [30, 80], "resting": true, "nightFactor": 2 },
+    { "id": "sleep",       "priority": "needs",  "weight": 0.5, "duration": [30, 90], "target": "wander", "distance": [1, 6], "animation": "sleep", "traits": { "laziness": 1.0 }, "needs": { "fatigue": 3 }, "effects": { "fatigue": -0.02 }, "cooldown": [90, 240], "resting": true, "resumable": true, "nightFactor": 5 },
+    { "id": "eat",         "priority": "needs",  "weight": 1.6, "duration": [7, 14],  "target": "poi", "poi": "feed", "animation": "eat", "needs": { "hunger": 4 }, "effects": { "hunger": -0.09 }, "cooldown": [20, 50], "counts": "meal" },
+    { "id": "drink",       "priority": "needs",  "weight": 1.6, "duration": [5, 10],  "target": "poi", "poi": "water", "animation": "drink", "needs": { "thirst": 4 }, "effects": { "thirst": -0.12 }, "cooldown": [20, 50], "counts": "drink" },
+    { "id": "forage",      "priority": "needs",  "weight": 1.5, "duration": [6, 14],  "target": "wander", "distance": [2, 8], "animation": "peck", "traits": { "curiosity": 0.4 }, "needs": { "hunger": 2 }, "effects": { "hunger": -0.02, "boredom": -0.02 } },
+    { "id": "peck",        "priority": "idle",   "weight": 1.0, "duration": [3, 7],   "animation": "peck", "effects": { "boredom": -0.03 } },
+    { "id": "investigate", "priority": "idle",   "weight": 1.0, "duration": [4, 8],   "target": "poi", "poi": "curiosity", "animation": "investigate", "traits": { "curiosity": 1.2 }, "needs": { "curiosity": 3 }, "effects": { "curiosity": -0.15 }, "cooldown": [20, 45] },
+    { "id": "stretch",     "priority": "idle",   "weight": 0.5, "duration": [3, 4],   "animation": "stretch", "cooldown": [25, 60] },
+    { "id": "preen",       "priority": "idle",   "weight": 0.8, "duration": [5, 10],  "animation": "preen", "cooldown": [20, 45] },
+    { "id": "dust_bathe",  "priority": "idle",   "weight": 0.5, "duration": [8, 14],  "target": "wander", "distance": [1, 6], "animation": "dust_bathe", "traits": { "mischievousness": 0.3 }, "cooldown": [60, 140] },
+    { "id": "dance",       "priority": "idle",   "weight": 0.35, "duration": [6, 10], "animation": "dance", "traits": { "mischievousness": 0.8, "energy": 0.6, "sociability": 0.5 }, "effects": { "boredom": -0.1 }, "cooldown": [50, 120], "counts": "dance" },
+    { "id": "chase",       "priority": "social", "weight": 0.5, "duration": [4, 8],   "target": "neighborDynamic", "distance": [1.6, 10], "gait": "run", "traits": { "aggression": 1.4, "territoriality": 0.8, "mischievousness": 0.6 }, "effects": { "boredom": -0.1 }, "cooldown": [40, 90], "targetReaction": "flee" },
+    { "id": "flee",        "priority": "environmental", "weight": 0, "duration": [1, 2], "target": "awayFromTarget", "distance": [8, 16], "gait": "sprint", "animation": "alert" },
+    { "id": "follow",      "priority": "social", "weight": 0.6, "duration": [10, 20], "target": "neighborDynamic", "distance": [2.0, 14], "traits": { "sociability": 1.3 }, "needs": { "loneliness": 2 }, "cooldown": [25, 60] },
+    { "id": "socialize",   "priority": "social", "weight": 1.0, "duration": [6, 14],  "target": "neighbor", "distance": [1.6, 14], "look": "target", "animation": "socialize", "traits": { "sociability": 1.2, "aggression": -0.5 }, "needs": { "loneliness": 3 }, "effects": { "loneliness": -0.09 }, "cooldown": [15, 40] },
+    { "id": "observe",     "priority": "idle",   "weight": 0.35, "duration": [4, 9],  "look": "camera", "animation": "observe", "traits": { "curiosity": 0.8 }, "effects": { "curiosity": -0.08 }, "cooldown": [40, 90] },
+    { "id": "visit",       "priority": "idle",   "weight": 0.25, "duration": [4, 8],  "target": "presentation", "look": "camera", "animation": "observe", "traits": { "courage": 1.0, "curiosity": 0.6, "sociability": 0.4 }, "effects": { "curiosity": -0.1 }, "cooldown": [90, 200] },
+    { "id": "shelter",     "priority": "needs",  "weight": 0.1, "duration": [20, 50], "target": "poi", "poi": "shelter", "animation": "rest", "resting": true, "traits": { "courage": -0.8 }, "effects": { "fatigue": -0.02 }, "cooldown": [60, 150], "nightFactor": 12 },
+    { "id": "kick",        "priority": "idle",   "weight": 0.25, "duration": [1.6, 1.6], "target": "poi", "poi": "kickable", "animation": "kick", "traits": { "destructiveness": 1.5, "aggression": 0.6 }, "cooldown": [40, 100] },
+    { "id": "lurk",        "priority": "lurking", "weight": 0, "duration": [86400, 86400], "target": "bed", "animation": "sleep", "resumable": true, "resting": true },
+    { "id": "fence_show",  "priority": "majorEvent", "weight": 0, "duration": [30, 30], "target": "perch", "gait": "run", "look": "camera", "animation": "perch" },
+    { "id": "roof_show",   "priority": "viewerCommand", "weight": 0, "duration": [86400, 86400], "target": "roof", "gait": "run", "look": "camera", "animation": "perch" },
+    { "id": "enter",       "priority": "navigationRecovery", "weight": 0, "duration": [0.2, 0.5], "target": "entry", "gait": "run", "animation": "alert" },
+    { "id": "leave",       "priority": "administrative", "weight": 0, "duration": [0.1, 0.1], "target": "exit", "gait": "run" }
+  ]
+}

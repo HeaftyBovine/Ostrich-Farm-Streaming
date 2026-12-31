@@ -11,7 +11,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>The world on screen: which one, its light, its signs and letters, and the games that choose it.</summary>
 public sealed partial class ScenePage : Page
 {
-    public override string Title => "Scene";
+    public override string Title => "Worlds";
     private WorldSettings W => S.Settings.Current.Worlds;
     private string[] Names => S.Worlds.Catalog.Worlds.Select(w => w.Name).ToArray();
     private int IndexOf(string id) => Math.Max(0, S.Worlds.Catalog.Worlds.FindIndex(w => w.Id == id));

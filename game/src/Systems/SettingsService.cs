@@ -37,7 +37,7 @@ public sealed class SettingsService
     }
 
     /// <summary>Back to the defaults. Lists the streamer typed in are kept.</summary>
-    public void Reset() { var fresh = Json.Parse<GameSettings>(_defaults, "settings.default.json"); fresh.Worlds.Rules = Current.Worlds.Rules; fresh.Activity = Current.Activity; fresh.Hotkeys = Current.Hotkeys; fresh.Layout = Current.Layout; fresh.Twitch = Current.Twitch; fresh.Overlay.Active = Current.Overlay.Active; fresh.Events.BlockedWords = Current.Events.BlockedWords; Copy(fresh); Change(_ => { }); }
+    public void Reset() { var fresh = Json.Parse<GameSettings>(_defaults, "settings.default.json"); fresh.Worlds.Rules = Current.Worlds.Rules; fresh.Activity = Current.Activity; fresh.Hotkeys = Current.Hotkeys; fresh.Layout = Current.Layout; fresh.Updates = Current.Updates; fresh.Twitch = Current.Twitch; fresh.Overlay.Active = Current.Overlay.Active; fresh.Events.BlockedWords = Current.Events.BlockedWords; Copy(fresh); Change(_ => { }); }
 
     public void Tick(double dt) { if (_saveIn > 0 && (_saveIn -= dt) <= 0) Save(); }
     public void Save() { _saveIn = -1; _db.SetSetting("app", JsonSerializer.Serialize(Current, Json.Options)); }
@@ -47,6 +47,6 @@ public sealed class SettingsService
     {
         Current.Graphics = s.Graphics; Current.Alerts = s.Alerts; Current.Sources = s.Sources; Current.Layout = s.Layout; Current.Overlay = s.Overlay; Current.Broadcast = s.Broadcast; Current.Population = s.Population; Current.Performance = s.Performance;
         Current.Nameplates = s.Nameplates; Current.Storage = s.Storage; Current.Camera = s.Camera; Current.Events = s.Events; Current.Worlds = s.Worlds;
-        Current.Fonts = s.Fonts; Current.Activity = s.Activity; Current.Hotkeys = s.Hotkeys; Current.Vehicle = s.Vehicle; Current.Twitch = s.Twitch; Current.Roof = s.Roof; Current.Chat = s.Chat; Current.Session = s.Session;
+        Current.Fonts = s.Fonts; Current.Activity = s.Activity; Current.Hotkeys = s.Hotkeys; Current.Vehicle = s.Vehicle; Current.Twitch = s.Twitch; Current.Roof = s.Roof; Current.Chat = s.Chat; Current.Session = s.Session; Current.Updates = s.Updates;
     }
 }

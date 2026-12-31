@@ -33,6 +33,9 @@ public sealed partial class Main : Node
     public WelcomeScreen? Welcome => _welcome;
     /// <summary>The parts of the open farm, or null on the welcome screen.</summary>
     public Services? Farm => _s;
+    public static Main? Instance { get; private set; } public OstrichFarm.Core.App.UpdateCheck Updates { get; private set; } = null!;
+    /// <summary>Starts the downloaded installer and makes room for it. Returns what went wrong.</summary>
+    public string? Install(string setup) { try { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(setup) { UseShellExecute = true }); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { return $"The installer did not start. {e.Message}"; } Shutdown(0); return null; }
     public void Drive(bool on) => _admin?.Drive(on);
 
     public override void _Ready()
@@ -41,7 +44,7 @@ public sealed partial class Main : Node
         if (Args.Value("world-sheet") is { } looks) { var w = new WorldSheet(); AddChild(w); _ = w.Run(looks, WorldCatalog.Load(ReadConfig("worlds.json")), SceneConfig.Load(ReadConfig("scenes/farm.json"), "scenes/farm.json"), new AssetLibrary(PropCatalog.Load(ReadConfig("props.json"))), ReadConfig("settings.default.json")); return; }
         if (Args.Value("nameplate-sheet") is { } tags) { var n = new NameplateSheet(); AddChild(n); _ = n.Run(tags, NameplateCatalog.Load(ReadConfig("nameplates.json"))); return; }
         if (Args.Value("cosmetic-sheet") is { } wear) { var c = new CosmeticSheet(); AddChild(c); _ = c.Run(wear, CosmeticCatalog.Load(ReadConfig("cosmetics.json")), new AssetLibrary(PropCatalog.Load(ReadConfig("props.json")))); return; }
-        try { Start(); }
+        Instance = this; try { Release.Load(ReadConfig("release.json")); Start(); }
         catch (Exception e)
         {
             GameLog.Error("Startup", e.ToString());
@@ -87,8 +90,9 @@ public sealed partial class Main : Node
         _base = new Base(bus, db, settings, behaviors, worlds, items, plates, rewards, texts, book, twitch, live, pages, tray);
         live.WentLive += i => _s?.Session.WentLive(i); live.Ended += () => { if (_s != null && settings.Current.Session.CloseWhenOffline) CloseFarm("Your stream has ended. Everyone went home."); };
         twitch.SignedIn += a => bus.Post(new AccountKnown(a.Login)); bus.Subscribe<AccountKnown>(e => { if (!settings.Current.Twitch.OwnListed.Equals(e.Login, StringComparison.OrdinalIgnoreCase)) settings.Change(s => s.Twitch.ListOwn(e.Login)); });
+        Updates = new OstrichFarm.Core.App.UpdateCheck(OstrichFarm.Core.App.AppVersion.Parse(Release.Version) ?? throw new ConfigException("the version in project.godot cannot be read"), Release.Info.Repository, Path.Combine(OS.GetUserDataDir(), "updates"), () => !test && settings.Current.Updates.Check, () => settings.Current.Updates.Skip, m => GameLog.Info("Updates", m), null, int.TryParse(Args.Value("update-stand-in"), out int own) ? $"http://127.0.0.1:{own}" : null);
         // The welcome screen only draws when something on it changes.
-        _welcome = new WelcomeScreen(); AddChild(_welcome); _welcome.Setup(settings, twitch, live, OpenFarm); Rest(true); Diagnostics.Step("Welcome screen");
+        _welcome = new WelcomeScreen(); AddChild(_welcome); _welcome.Setup(settings, twitch, live, Updates, OpenFarm); Rest(true); Diagnostics.Step("Welcome screen");
         GameLog.Info("Startup", $"Ostrich Farm {ProjectSettings.GetSetting("application/config/version")} on Godot {Engine.GetVersionInfo()["string"]}, {RenderingServer.GetVideoAdapterName()}");
         if (test) { var t = new SmokeTest(); AddChild(t); t.Setup(this, Args.Value("smoke-test")); }
     }
@@ -169,7 +173,7 @@ public sealed partial class Main : Node
 
     public override void _Process(double delta)
     {
-        if (_base is not { } k) return; k.Live.Tick(delta); if (_syncIn > 0 && (_syncIn -= delta) <= 0) k.Twitch.RequestSync();
+        if (_base is not { } k) return; k.Live.Tick(delta); Updates.Tick(delta); if (_syncIn > 0 && (_syncIn -= delta) <= 0) k.Twitch.RequestSync();
         if (_s == null) { if (!_opening) { k.Bus.Drain(); k.Settings.Tick(delta); } return; }
         ulong t = Time.GetTicksUsec(); float dt = (float)delta;
         _s.Simulation.CameraPosition = _s.Camera.Camera.GlobalPosition.ToNumerics(); _s.Simulation.IsNight = _s.Scene.Light.IsNight;

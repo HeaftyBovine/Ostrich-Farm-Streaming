@@ -15,7 +15,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>The streamer's own list of channel point rewards.</summary>
 public sealed partial class RewardsPage : Page
 {
-    public override string Title => "Channel points and cosmetics"; public override string Short => "Points and cosmetics";
+    public override string Title => "Redeems";
     private static readonly (RewardKind Kind, string Name)[] Kinds = [(RewardKind.ChooseItem, "An item the viewer types"), (RewardKind.RandomItem, "A random new item"), (RewardKind.Item, "One certain item"), (RewardKind.Nameplate, "A nameplate"), (RewardKind.Fence, "Jump on the fence"), (RewardKind.Roof, "Climb the barn"), (RewardKind.World, "Change the world"), (RewardKind.Look, "A look for their ostrich"), (RewardKind.Behavior, "Do something")];
     private Reward? _edit; private Action _showEditor = () => { };
     protected override void Build() => Parts(_ => true, ("Rewards", List), ("Looks", Looks), ("Items", Items), ("Test", Test));

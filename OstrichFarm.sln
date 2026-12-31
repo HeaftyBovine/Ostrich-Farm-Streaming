@@ -1,0 +1,33 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OstrichFarm", "game\OstrichFarm.csproj", "{95AA59B3-543D-57FB-B6B5-6A25A72110F4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OstrichFarm.Core", "core\OstrichFarm.Core.csproj", "{18377ECB-165F-5FB6-86C6-ADAFA09F4F51}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OstrichFarm.Tests", "tests\OstrichFarm.Tests.csproj", "{F34BDE8B-AFA2-5E88-9179-9A51F812E71F}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		ExportDebug|Any CPU = ExportDebug|Any CPU
+		ExportRelease|Any CPU = ExportRelease|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{95AA59B3-543D-57FB-B6B5-6A25A72110F4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{95AA59B3-543D-57FB-B6B5-6A25A72110F4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{95AA59B3-543D-57FB-B6B5-6A25A72110F4}.ExportDebug|Any CPU.ActiveCfg = ExportDebug|Any CPU
+		{95AA59B3-543D-57FB-B6B5-6A25A72110F4}.ExportDebug|Any CPU.Build.0 = ExportDebug|Any CPU
+		{95AA59B3-543D-57FB-B6B5-6A25A72110F4}.ExportRelease|Any CPU.ActiveCfg = ExportRelease|Any CPU
+		{95AA59B3-543D-57FB-B6B5-6A25A72110F4}.ExportRelease|Any CPU.Build.0 = ExportRelease|Any CPU
+		{18377ECB-165F-5FB6-86C6-ADAFA09F4F51}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{18377ECB-165F-5FB6-86C6-ADAFA09F4F51}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{18377ECB-165F-5FB6-86C6-ADAFA09F4F51}.ExportDebug|Any CPU.ActiveCfg = Debug|Any CPU
+		{18377ECB-165F-5FB6-86C6-ADAFA09F4F51}.ExportDebug|Any CPU.Build.0 = Debug|Any CPU
+		{18377ECB-165F-5FB6-86C6-ADAFA09F4F51}.ExportRelease|Any CPU.ActiveCfg = Release|Any CPU
+		{18377ECB-165F-5FB6-86C6-ADAFA09F4F51}.ExportRelease|Any CPU.Build.0 = Release|Any CPU
+		{F34BDE8B-AFA2-5E88-9179-9A51F812E71F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F34BDE8B-AFA2-5E88-9179-9A51F812E71F}.ExportDebug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F34BDE8B-AFA2-5E88-9179-9A51F812E71F}.ExportRelease|Any CPU.ActiveCfg = Release|Any CPU
+	EndGlobalSection
+EndGlobal

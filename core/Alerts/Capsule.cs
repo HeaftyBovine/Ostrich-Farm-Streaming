@@ -11,14 +11,17 @@ public sealed record CapsulePiece(Vector2[] Points, float Tone = 0, float Line =
 /// </summary>
 public static class Capsule
 {
-    public const string Bubble = "bubble", Cloud = "cloud", Sign = "sign", Ribbon = "ribbon", Burst = "burst", Own = "own";
+    public const string Bubble = "bubble", Cloud = "cloud", Sign = "sign", Ribbon = "ribbon", Burst = "burst", Card = "card", Board = "board", Ticket = "ticket", Own = "own";
     public sealed record Kind(string Id, string Name, string Back, string Text, string Edge, float EdgeWidth, float PadX, float PadY, float Grow = 0);
     /// <summary>Colors that suit each shape. The streamer can change them.</summary>
     public static readonly Kind[] All =
     [
         new(Bubble, "Speech bubble", "#fffdf7", "#2a2521", "#2a2521", 5, 30, 18), new(Cloud, "Cloud", "#ffffff", "#2d3a4a", "#6fa3cf", 5, 44, 30, 0.04f), new(Sign, "Wooden sign", "#b9793f", "#fff3dc", "#4a2a12", 5, 44, 20),
         new(Ribbon, "Ribbon", "#c8323f", "#ffffff", "#6d1220", 4, 34, 12), new(Burst, "Comic burst", "#ffd23f", "#b3161f", "#1b1714", 6, 24, 16, 0.31f),
+        new(Card, "Card", "#20292c", "#ffffff", "#f0b44c", 8, 40, 24), new(Board, "Framed board", "#f7eeda", "#3a2a1c", "#8a5a2e", 6, 30, 22), new(Ticket, "Ticket", "#f4c95d", "#4a2410", "#a8472a", 4, 52, 26),
     ];
+    /// <summary>For the shape behind a whole alert: those that hold several things come first.</summary>
+    public static readonly string[] BackdropOrder = [Card, Board, Ticket, Sign, Ribbon, Cloud, Burst, Bubble];
     public static Kind? Get(string id) => Array.Find(All, k => k.Id == id);
     /// <summary>The least space between text and shape in a box of this size, across and down.</summary>
     public static (float X, float Y) Pad(Kind? k, float w, float h) => (MathF.Min(k?.PadX ?? 36, w * 0.14f), MathF.Min(k?.PadY ?? 24, h * 0.16f));
@@ -71,6 +74,25 @@ public static class Capsule
                 float tail = Math.Clamp(h * 0.55f, 18, 70), drop = h * 0.2f, fold = tail * 0.55f;
                 foreach (int side in new[] { 0, 1 }) { Vector2 M(float x, float y) => V(side == 0 ? x : w - x, y); var back = new[] { M(fold, drop), M(-tail, drop), M(-tail * 0.45f, drop + h / 2), M(-tail, drop + h), M(fold, drop + h) }; l.Add(new(back, -0.18f)); if (edge > 0) l.Add(new(back, 0, edge, true)); var under = new[] { M(0, h), M(fold, h), M(fold, h + drop) }; l.Add(new(under, -0.5f)); if (edge > 0) l.Add(new(under, 0, edge, true)); }
                 var front = new[] { V(0, 0), V(w, 0), V(w, h), V(0, h) }; l.Add(new(front)); foreach (float y in new[] { h * 0.09f, h * 0.91f }) l.Add(new([V(0, y), V(w, y)], 0.28f, MathF.Max(1.5f, edge * 0.5f), false, false)); if (edge > 0) l.Add(new(front, 0, edge, true)); break;
+            }
+            case Card:
+            {
+                // A panel with a bar in the second color down its left side, and a soft step below it.
+                float r = MathF.Min(MathF.Min(w, h) * 0.18f, 26), bar = MathF.Min(edge * 1.6f, w * 0.2f); var p = Round(w, h, r); l.Add(new([.. p.Select(q => q + V(0, 9))], -0.55f)); l.Add(new(p)); if (bar <= 0) break;
+                float Lean(float y) { float over = Math.Clamp(r - MathF.Min(y, h - y), 0, r); return r - MathF.Sqrt(r * r - over * over); } var side = new List<Vector2>(); float top = bar >= r ? 0 : r - MathF.Sqrt(r * r - (r - bar) * (r - bar)); for (int i = 0; i <= 24; i++) { float y = top + (h - 2 * top) * i / 24f; side.Add(V(Lean(y), y)); } side.Add(V(bar, h - top)); side.Add(V(bar, top)); l.Add(new([.. side], 0, 0, true)); break;
+            }
+            case Board:
+            {
+                // The frame lies around the body, so the text keeps all of it.
+                float f = edge * 3.4f; Vector2[] Box(float o) => [V(-o, -o), V(w + o, -o), V(w + o, h + o), V(-o, h + o)]; if (f > 0) l.Add(new(Box(f), 0, 0, true)); l.Add(new(Box(0))); if (f <= 0) break; l.Add(new(Box(0), -0.45f, MathF.Max(1.5f, edge * 0.5f))); l.Add(new(Box(f), -0.62f, MathF.Max(1.5f, edge * 0.45f)));
+                foreach (int sx in new[] { 0, 1 }) foreach (int sy in new[] { 0, 1 }) { float X(float o) => sx == 0 ? -o : w + o; float Y(float o) => sy == 0 ? -o : h + o; l.Add(new([V(X(0), Y(0)), V(X(f), Y(f))], -0.62f, MathF.Max(1.2f, edge * 0.35f), false, false)); } break;
+            }
+            case Ticket:
+            {
+                float r = Math.Clamp(MathF.Min(w, h) * 0.17f, 5, 30), mid = r * 0.62f; var p = new List<Vector2>(); void Bite(float x, float y, float rr, float from, float sweep) { for (int i = 0; i <= 8; i++) p.Add(V(x, y) + At(from + sweep * i / 8f, rr)); } const float half = MathF.PI / 2;
+                Bite(w, 0, r, MathF.PI, -half); Bite(w, h / 2, mid, -half, -MathF.PI); Bite(w, h, r, -half, -half); Bite(0, h, r, 0, -half); Bite(0, h / 2, mid, half, -MathF.PI); Bite(0, 0, r, half, -half); var o = p.ToArray(); l.Add(new(o)); if (edge > 0) l.Add(new(o, 0, edge, true));
+                // The line to tear along, near both ends.
+                float stub = MathF.Min(r * 1.55f, w * 0.25f), dash = MathF.Max(5, h * 0.05f); int n = Math.Max(1, (int)((h - 2 * dash) / (2 * dash))); float gap = (h - n * dash) / (n + 1); foreach (float x in new[] { stub, w - stub }) for (int i = 0; i < n; i++) { float y = gap + i * (dash + gap); l.Add(new([V(x, y), V(x, y + dash)], -0.32f, MathF.Max(2, edge * 0.7f), false, false)); } break;
             }
             case Burst:
             {

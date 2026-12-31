@@ -1,0 +1,85 @@
+name: Build
+# Every push is tested. A tag such as v1.0.0 also builds the program and the installer and puts them into a draft release,
+# which nobody sees until you publish it on GitHub. How it works: docs/RELEASING.md
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --project tests
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: The tag has to be the version of the program
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^config\/version="\(.*\)"/\1/p' game/project.godot)"
+      - name: Get Godot, its export templates and the installer maker
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq nsis zip
+          mkdir -p "$RUNNER_TEMP/g" && cd "$RUNNER_TEMP/g"
+          for f in Godot_v4.8-stable_mono_linux_x86_64.zip Godot_v4.8-stable_mono_export_templates.tpz; do curl -fsSLO "https://github.com/godotengine/godot/releases/download/4.8-stable/$f"; done
+          sha512sum -c <<'SUMS'
+          1f1c74707951bb597000bdeaabf5b2ce3df30db558abb5c6a8acd626893bd2cce17b53bca544e1f5ef7431e24670195220e77c236cf4c6eb84e07b0dd337ca6c  Godot_v4.8-stable_mono_linux_x86_64.zip
+          50110c0834c8a5bd183aba85842d6836798084f22f25874d8289f2a4605e2192b732aba35d9298deb46314765f36f8461526fa655f0660fc58495535b130992c  Godot_v4.8-stable_mono_export_templates.tpz
+          SUMS
+          unzip -q Godot_v4.8-stable_mono_linux_x86_64.zip
+          T="$HOME/.local/share/godot/export_templates/4.8.stable.mono"; mkdir -p "$T"
+          unzip -qj Godot_v4.8-stable_mono_export_templates.tpz templates/version.txt templates/windows_release_x86_64.exe templates/windows_debug_x86_64.exe -d "$T"
+          echo "GODOT=$PWD/Godot_v4.8-stable_mono_linux_x86_64/Godot_v4.8-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
+      - run: tools/release.sh Windows
+      - name: Put everything into a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk '/^## /{n++} n==1 && !/^## /' game/config/changelog.md > notes.md
+          PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" build/Windows/OstrichFarm-* --draft $PRE --title "Ostrich Farm ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+
+  # The only place where the finished program meets a real Windows before you do. There is no screen, so pictures are not checked.
+  windows:
+    needs: release
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: write # drafts are only visible with this
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Install it like anybody would
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --pattern 'OstrichFarm-Setup-*.exe'
+          Start-Process (Get-Item OstrichFarm-Setup-*.exe) -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Ostrich Farm\OstrichFarm.exe"; (Get-Item $exe).VersionInfo | Format-List ProductName, ProductVersion, CompanyName
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Ostrich Farm.lnk")) { throw 'No entry in the Start menu' }
+      - name: Run the acceptance test in the installed program
+        run: |
+          $out = "$env:RUNNER_TEMP\farm"; New-Item -ItemType Directory $out | Out-Null
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\Ostrich Farm\OstrichFarm.exe" -ArgumentList '--headless', '--fixed-fps', '30', '--log-file', "$out\log.txt", '--', "--smoke-test=$out", "--database=$out\farm.db", '--seconds=20' -PassThru
+          if (!$p.WaitForExit(1200000)) { $p.Kill(); Get-Content "$out\log.txt" -Tail 40; throw 'It did not finish' }
+          Get-Content "$out\report.txt"; if ($p.ExitCode -ne 0) { Get-Content "$out\log.txt" -Tail 80; throw "Exit code $($p.ExitCode)" }
+      - name: Remove it again
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\Ostrich Farm"; Start-Process "$dir\Uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (Test-Path "$dir\OstrichFarm.exe") { throw 'The program is still there' }

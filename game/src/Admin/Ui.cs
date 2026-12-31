@@ -130,7 +130,7 @@ public abstract partial class Page : ScrollContainer
     {
         (S, App, Panel) = (s, app, panel); HorizontalScrollMode = ScrollMode.Disabled; SizeFlagsVertical = SizeFlags.ExpandFill;
         var margin = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; margin.AddThemeConstantOverride("margin_right", 14); AddChild(margin); margin.AddChild(_body);
-        _target = _host = _body; Build(); Refresh();
+        _target = _host = _body; Build(); if (Order != null) { _target = _host = _body; var back = Ui.Button("Original order", () => Order = new(), "Puts all parts back where they were", null, "FlatButton"); _body.AddChild(back); OnRefresh(Sort); OnRefresh(() => back.Visible = !Sorted); } Refresh();
         s.Settings.Changed += Refresh;
     }
 
@@ -149,15 +149,59 @@ public abstract partial class Page : ScrollContainer
         ScrollVertical = Math.Max(0, (int)(e.Row.GlobalPosition.Y - _body.GlobalPosition.Y - 60)); var t = CreateTween(); e.Row.Modulate = new Color(2.2f, 2.0f, 1.3f); t.TweenProperty(e.Row, "modulate", Colors.White, 1.4);
     }
 
+    /// <summary>For pages whose sections can be put in another order: the titles as the streamer wants them. Null: they stay where they are.</summary>
+    protected virtual List<string>? Order { get => null; set { } }
+    private readonly List<(string Title, Control Box, Control Grip)> _movable = new();
+
     /// <summary>Starts a group of settings that can be folded away.</summary>
     protected void Section(string title, bool open = true)
     {
-        if (_host.GetChildCount() > 0) { var line = new ColorRect { CustomMinimumSize = new Vector2(0, 1) }; Ui.Paint(() => line.Color = Ui.Line); _host.AddChild(line); }
+        var box = new VBoxContainer(); if (_host.GetChildCount() > 0) { var line = new ColorRect { CustomMinimumSize = new Vector2(0, 1) }; Ui.Paint(() => line.Color = Ui.Line); box.AddChild(line); }
         var body = new VBoxContainer { Visible = open }; Button head = null!;
         void Set(bool v) { body.Visible = v; head.Icon = Icons.Get(v ? "down" : "right", 15); }
         head = Ui.Button(title, () => Set(!body.Visible), null, open ? "down" : "right", "HeadingButton"); head.Alignment = HorizontalAlignment.Left; head.IconAlignment = HorizontalAlignment.Right; Set(open);
-        _host.AddChild(head); _host.AddChild(body); body.AddChild(new Control { CustomMinimumSize = new Vector2(0, 1) }); _host.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) }); _target = body; _section = title;
+        if (Order == null) box.AddChild(head); else { var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 4); box.AddChild(row); var grip = Grip(title, box); row.AddChild(grip); head.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(head); _movable.Add((title, box, grip)); }
+        box.AddChild(body); body.AddChild(new Control { CustomMinimumSize = new Vector2(0, 1) }); box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) }); _host.AddChild(box); _target = body; _section = title;
         var part = _openPart; _reveal = () => { part(); Set(true); };
+    }
+
+    // ---- Moving sections -----------------------------------------------------------------------------
+
+    private Control? _dragged; private double _scrolled;
+    private Control Grip(string title, Control box)
+    {
+        var g = new TextureRect { Texture = Icons.Get("grip", 20), StretchMode = TextureRect.StretchModeEnum.KeepCentered, CustomMinimumSize = new Vector2(22, 26), MouseFilter = MouseFilterEnum.Stop, FocusMode = FocusModeEnum.All, MouseDefaultCursorShape = CursorShape.Drag, TooltipText = $"Drag to move {title}. With the keyboard: the up and down arrows.", Modulate = Ui.Dim };
+        void Look() => g.Modulate = _dragged == box || g.HasFocus() ? Ui.Accent : Ui.Dim; g.FocusEntered += Look; g.FocusExited += Look;
+        g.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b) { _dragged = b.Pressed ? box : null; foreach (var m in _movable) m.Box.Modulate = b.Pressed && m.Box != box ? new Color(1, 1, 1, .45f) : Colors.White; Look(); g.AcceptEvent(); if (!b.Pressed) Keep(); }
+            else if (e is InputEventMouseMotion && _dragged == box) { Follow(); g.AcceptEvent(); }
+            else if (e is InputEventKey { Pressed: true, Keycode: Key.Up or Key.Down } k) { int at = At(box), to = at + (k.Keycode == Key.Up ? -1 : 1); if (to >= 0 && to < _movable.Count) { Move(at, to); Keep(); g.GrabFocus(); EnsureControlVisible(g); } g.AcceptEvent(); }
+        }; return g;
+    }
+    private int At(Control box) => _movable.FindIndex(m => m.Box == box);
+    /// <summary>Neighbours change places once the pointer is well into the other one, and not again before the page has been laid out.</summary>
+    private void Follow()
+    {
+        if (_moved == Engine.GetProcessFrames()) return; int at = At(_dragged!); float y = GetGlobalMousePosition().Y, top = _movable[at].Box.GlobalPosition.Y; int to = at > 0 && y < _movable[at - 1].Box.GlobalPosition.Y + _movable[at - 1].Box.Size.Y * 0.4f ? at - 1 : at < _movable.Count - 1 && y > _movable[at + 1].Box.GlobalPosition.Y + _movable[at + 1].Box.Size.Y * 0.6f ? at + 1 : at < _movable.Count - 1 && y > top + Math.Max(_movable[at].Box.Size.Y, _movable[at + 1].Box.Size.Y) ? at + 1 : at; if (to == at) return; Move(at, to); _moved = Engine.GetProcessFrames() + 1;
+    }
+    private ulong _moved;
+    private void Move(int at, int to) { int place = _movable[to].Box.GetIndex(); var m = _movable[at]; _movable.RemoveAt(at); _movable.Insert(to, m); m.Box.GetParent().MoveChild(m.Box, place); }
+    private void Keep() { var now = _movable.Select(m => m.Title).ToList(); if (!now.SequenceEqual(Order!)) Order = now; }
+    private List<string> _first = new();
+    private void Sort()
+    {
+        // Sections from a later version come after the one they were built behind.
+        if (_dragged != null || Order is not { } want || _movable.Count == 0) return; if (_first.Count == 0) _first = _movable.Select(m => m.Title).ToList(); var order = want.Where(_first.Contains).Distinct().ToList(); for (int i = 0; i < _first.Count; i++) if (!order.Contains(_first[i])) order.Insert(i == 0 ? 0 : order.IndexOf(_first[i - 1]) + 1, _first[i]);
+        for (int i = 0; i < order.Count; i++) { int at = _movable.FindIndex(m => m.Title == order[i]); if (at != i) Move(at, i); }
+    }
+    protected bool Sorted => _movable.Select(m => m.Title).SequenceEqual(_first);
+    /// <summary>For the acceptance test.</summary>
+    public IReadOnlyList<string> Sections => _movable.Select(m => m.Title).ToList();
+    /// <summary>Long pages scroll along while something is dragged to their edge.</summary>
+    public override void _Process(double delta)
+    {
+        if (_dragged == null) return; float y = GetGlobalMousePosition().Y - GlobalPosition.Y, by = y < 40 ? y - 40 : y > Size.Y - 40 ? y - Size.Y + 40 : 0; if (by == 0) { _scrolled = 0; return; } _scrolled += by * 9 * delta; int whole = (int)_scrolled; if (whole == 0) return; _scrolled -= whole; ScrollVertical += whole; Follow();
     }
 
     private readonly Dictionary<int, Func<bool>> _onlyWhen = new(); private bool On(int part) => !_onlyWhen.TryGetValue(part, out var w) || w();
@@ -228,11 +272,11 @@ public abstract partial class Page : ScrollContainer
         if (find) Enter(name, _section, h); return Add(h);
     }
 
-    protected void Slider(string name, double min, double max, double step, Func<double> get, Action<double> set, string suffix = "", string? tip = null, bool live = false)
+    protected void Slider(string name, double min, double max, double step, Func<double> get, Action<double> set, string suffix = "", string? tip = null, bool live = false, Func<double, string>? text = null)
     {
         var h = Row(name, tip); var s = new HSlider { MinValue = min, MaxValue = max, Step = step, CustomMinimumSize = new Vector2(150, 22), SizeFlagsVertical = SizeFlags.ShrinkCenter };
         var v = Ui.Label("", Ui.Dim); v.CustomMinimumSize = new Vector2(60, 0); v.HorizontalAlignment = HorizontalAlignment.Right; h.AddChild(s); h.AddChild(v);
-        void Show(double x) => v.Text = x.ToString(step >= 1 ? "0" : step >= 0.1 ? "0.0" : "0.00") + suffix;
+        if (text != null) v.CustomMinimumSize = new Vector2(92, 0); void Show(double x) => v.Text = text != null ? text(x) : x.ToString(step >= 1 ? "0" : step >= 0.1 ? "0.0" : "0.00") + suffix;
         s.ValueChanged += x => { Show(x); set(x); };
         bool dragging = false; s.DragStarted += () => dragging = true; s.DragEnded += _ => dragging = false;
         // The wheel scrolls the page. It must not change a value the pointer happens to be over.

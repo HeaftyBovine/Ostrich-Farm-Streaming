@@ -37,8 +37,7 @@ public sealed partial class TrayIcon : Node
     private void Apply()
     {
         bool want = Supported && (_settings.Current.Layout.CloseToTray || Hidden); if (want == (_icon != null)) return; if (!want) { _icon!.QueueFree(); _icon = null; return; }
-        const string bird = "M8 21l1-5M13 21l-1-5M5 12c0 3 3 5 6 5s6-2 6-5c0-2-2-3-3-3V5c0-1.5-1-2-2-2s-2 .8-2 2v5c-3-1-5 0-5 2zM10 4.5H7.5";
-        _icon = new StatusIndicator { Tooltip = "Ostrich Farm", Icon = Icons.Svg($"<rect width='24' height='24' rx='5' fill='#f0b44c'/><path d='{bird}' fill='none' stroke='#15191a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>", 24, 24, 32 / 24f) };
+        _icon = new StatusIndicator { Tooltip = "Ostrich Farm", Icon = GD.Load<Texture2D>("res://icon.png") };
         var menu = new PopupMenu { Name = "Menu" }; menu.AddItem("Open Ostrich Farm", 0); menu.AddItem("Quit", 1); menu.IdPressed += id => { if (id == 0) Restore(); else _quit(); }; _icon.AddChild(menu); _icon.Pressed += (_, _) => Restore(); AddChild(_icon); _icon.Menu = new NodePath("Menu");
     }
 

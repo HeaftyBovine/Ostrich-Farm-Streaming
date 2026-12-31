@@ -43,9 +43,9 @@ public sealed partial class AdminPanel : Control
         var rcol = new VBoxContainer(); rcol.AddThemeConstantOverride("separation", 12); _right.AddChild(rcol); _pageTitle = Ui.Heading("", 25); _pageTitle.ClipText = true; rcol.AddChild(_pageTitle);
         var results = new VBoxContainer { Visible = false, SizeFlagsVertical = SizeFlags.ExpandFill }; results.AddThemeConstantOverride("separation", 2); rcol.AddChild(results); find.TextChanged += t => Search(t, results, find); find.TextSubmitted += _ => { if (results.GetChildCount() > 0 && results.GetChild(0) is Button b) b.EmitSignal(BaseButton.SignalName.Pressed); };
         foreach (var (group, pages) in new (string, (string, Page)[])[] {
-            ("Farm", [("home", new DashboardPage()), ("bird", new OstrichesPage()), ("people", new CrowdPage()), ("globe", new ScenePage()), ("camera", new CameraPage()), ("car", new VehiclePage())]),
+            ("Farm", [("home", new DashboardPage()), ("bird", new OstrichesPage()), ("globe", new ScenePage()), ("camera", new CameraPage()), ("car", new VehiclePage())]),
             ("Stream events", [("megaphone", new ShowsPage()), ("gift", new RewardsPage()), ("bell", new OverlaysPage())]),
-            ("Setup", [("plug", new StreamPage()), ("palette", new GraphicsPage()), ("disk", new AppPage()), ("wrench", new DeveloperPage())]) })
+            ("Setup", [("plug", new StreamPage()), ("palette", new GraphicsPage()), ("disk", new AppPage()), ("wrench", new DeveloperPage()), ("chat", new FeedbackPage())]) })
         {
             nav.AddChild(new Control { CustomMinimumSize = new Vector2(0, 7) }); var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 1); Button head = null!;
             head = Ui.Button(group, () => set.Change(x => { if (!x.Layout.Closed.Remove(group)) x.Layout.Closed.Add(group); }), "Fold or unfold", "down", "FlatButton"); head.Alignment = HorizontalAlignment.Left; head.AddThemeFontSizeOverride("font_size", 13); head.ClipText = true; nav.AddChild(head); nav.AddChild(box);
@@ -59,9 +59,12 @@ public sealed partial class AdminPanel : Control
 
         nav.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12), SizeFlagsVertical = SizeFlags.ExpandFill }); var made = Ui.Label("  Made by TooManyHooks", Ui.Dim, 13); nav.AddChild(made); nav.SizeFlagsVertical = SizeFlags.ExpandFill;
         s.Flock.SelectionChanged += () => { if (s.Flock.SelectedId != null) Open(_pages.First(p => p.Page is OstrichesPage).Page); };
-        s.Yard.SelectionChanged += () => { if (s.Yard.Selected) OpenPage("Vehicle"); }; s.Signs.SelectionChanged += () => { if (s.Signs.SelectedId != null) (OpenPage("Scene")).OpenPart(ScenePage.SignsPart); };
+        s.Yard.SelectionChanged += () => { if (s.Yard.Selected) OpenPage("Vehicle"); }; s.Signs.SelectionChanged += () => { if (s.Signs.SelectedId != null) (OpenPage("Worlds")).OpenPart(ScenePage.SignsPart); };
         s.Bus.Subscribe<WorldChanged>(_ => ShowWorld());
     }
+
+    /// <summary>What changed in each version, over the whole window.</summary>
+    public void ShowLog() => Sheet.Show(this, "Update log", new LogView());
 
     // ---- Sizes the streamer can change ---------------------------------------------------------------
 
@@ -91,9 +94,9 @@ public sealed partial class AdminPanel : Control
     {
         nav.AddChild(Ui.Heading("Ostrich Farm", 21)); nav.AddChild(new LiveBadge(_s.Live, _s.Twitch)); nav.AddChild(new Control { CustomMinimumSize = new Vector2(0, 5) });
         _worldPicture = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, CustomMinimumSize = new Vector2(0, 80), MouseFilter = MouseFilterEnum.Stop, MouseDefaultCursorShape = CursorShape.PointingHand, TooltipText = "Change the world", ClipContents = true }; nav.AddChild(_worldPicture);
-        _worldPicture.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenPage("Scene").OpenPart(ScenePage.WorldsPart); };
+        _worldPicture.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenPage("Worlds").OpenPart(ScenePage.WorldsPart); };
         var edge = new Panel { MouseFilter = MouseFilterEnum.Ignore }; edge.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); var f = Ui.Box(() => Colors.Transparent, 0, 0, 0, () => Ui.Accent, 0); f.DrawCenter = false; f.BorderWidthBottom = 4; edge.AddThemeStyleboxOverride("panel", f); _worldPicture.AddChild(edge);
-        _worldName = Ui.Label("", null, 16); _worldName.ThemeTypeVariation = "AccentLabel"; _worldName.AddThemeFontOverride("font", Ui.BoldFont); nav.AddChild(_worldName); _worldWhy = Ui.Label("", Ui.Dim, 13); _worldWhy.ClipText = true; nav.AddChild(_worldWhy);
+        _worldName = Ui.Label("", null, 16); _worldName.ThemeTypeVariation = "AccentLabel"; _worldName.AddThemeFontOverride("font", Ui.BoldFont); nav.AddChild(_worldName); _worldWhy = Ui.Label("", Ui.Dim, 13); _worldWhy.ClipText = true; nav.AddChild(_worldWhy); nav.AddChild(new UpdateBar(Main.Instance!.Updates, _s.Settings, false));
     }
 
     private void ShowWorld()

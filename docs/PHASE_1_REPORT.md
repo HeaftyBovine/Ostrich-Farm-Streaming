@@ -1,5 +1,27 @@
 # Progress report
 
+## Update: version 1.0.0-rc.1, 31 December 2026
+
+| Requested | Status |
+| --- | --- |
+| Move the parts of the Dashboard | Implemented: drag the six dots, or use the arrow keys. Remembered. "Original order" brings the first one back |
+| Raids under Events, Nameplates on the Dashboard | Moved. Raids are in the part Arrivals. "Names and raids" is gone |
+| Scene is Worlds, Points and cosmetics is Redeems, Shows and arrivals is Events | Renamed |
+| Reports and suggestions to the developer | Implemented with a Google form. The app fills it in and opens it; the person presses Submit. Technical details are shown before, without names or accounts |
+| Update log from the Welcome page | Implemented, readable without the internet, with a link to GitHub |
+| Range of the names | From only the ostrich on the fence to everybody, also through walls and in a crowd. It adapts to every camera |
+| Better name for the capsule behind the alert, more containers | Backdrop. New: card, framed board, ticket |
+| Git repository | https://github.com/HeaftyBovine/Ostrich-Farm-Streaming |
+| Version check and updates in the app | Implemented through GitHub releases. Asks before downloading and again before installing. Size and SHA-256 must be right |
+| Prepare 1.0 | Release export with .NET included, installer, portable .zip, licenses, automatic tests and builds on GitHub, instructions in RELEASING.md |
+| Colorful icon | Implemented: program, installer, windows and tray |
+
+Checks: 264 automated tests pass. The acceptance run passes 81 checks, both from the source and in an exported program without Godot or .NET beside it (Linux). Dragging and the report button were used with a real mouse. The new shapes were checked in Chrome.
+
+Fixed: the backdrop was missing in the editor's preview.
+
+Limits: the installer is not signed. Building the .exe needs a package source that is not reachable from the test computer, so GitHub builds it.
+
 ## Update: version 0.11.0, 31 December 2026
 
 | Requested | Status |
@@ -288,17 +310,15 @@ Frame rate here (2 fps) says nothing about a real graphics card. The higher simu
 
 ## Known limitations
 
-- `Start Ostrich Farm.bat` was written without a Windows machine to test on.
-- There is no installer or standalone .exe yet. The app runs from this folder.
+- `Start Ostrich Farm.bat`, for the source code, was written without a Windows machine to test on.
 - Transparency is correct in the rendered image; whether the window and OBS keep it depends on driver and capture method.
 - The farm starts empty until somebody chats. Developer tools can add test viewers.
-- Birds can briefly overlap in dense crowds. There is no sound.
+- Birds can briefly overlap in dense crowds.
 - Time of day resets at restart.
-- The control window title ends in "(DEBUG)" until there is an exported build.
 
 ## Next
 
 1. First run on the streaming PC: start, frame rate, OBS, Twitch sign-in.
-1. Before 1.0: a real `OstrichFarm.exe` (Godot release export with .NET included) and an installer instead of the batch file. Signing if it is given to others. Proposed, not started.
+1. Release 1.0 when the release candidate has survived a stream. Signing if it is given to others.
 2. A shared chat command registry with cooldowns and permissions.
 3. Phase 3: webcam in the scene, audio, OBS control.

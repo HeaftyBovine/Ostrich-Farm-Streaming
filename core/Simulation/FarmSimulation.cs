@@ -60,6 +60,8 @@ public sealed class FarmSimulation : IWorldQuery
     private readonly SpotRegistry _spots;
     private readonly Dictionary<int, string> _perches = new();
     private readonly SceneConfig _scene;
+    /// <summary>Where ostriches live: minX, minZ, maxX, maxZ.</summary>
+    public float[] Enclosure => _scene.Enclosure;
     private readonly Rng _rng;
     private readonly Func<DateTimeOffset> _clock;
 

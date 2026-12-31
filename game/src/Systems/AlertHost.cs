@@ -54,17 +54,16 @@ public sealed partial class AlertHost : Node
 
     // ---- What the page may read ------------------------------------------------------------------
 
-    private static string? FileOf(string source) => source.StartsWith("builtin:") ? Sounds.Any(s => s.Id == source) ? ProjectSettings.GlobalizePath($"res://assets/sounds/{source[8..]}.ogg") : null : MediaLink.Parse(source) is { IsFile: true } m ? m.Source : null;
+    private static string? FileOf(string source) => source.StartsWith("builtin:") ? Sounds.Any(s => s.Id == source) ? Release.Shared($"sounds/{source[8..]}.ogg") : null : MediaLink.Parse(source) is { IsFile: true } m ? m.Source : null;
     private static IEnumerable<string?> Capsules(Alert a) => Alert.Parts.Where(p => a[p].Capsule == Capsule.Own).Select(p => FileOf(a[p].CapsuleFile));
     private void ShareFiles() => _server?.Share(Book.All.SelectMany(a => new[] { FileOf(a.Sound), FileOf(a.Media), FileOf(a.Picture) }.Concat(Capsules(a))).OfType<string>());
-    private static readonly string Pages = ProjectSettings.GlobalizePath("res://alerts"), FontFolder = ProjectSettings.GlobalizePath("res://assets/ui/fonts");
     /// <summary>Called on background threads.</summary>
     public static AlertServer.Asset? Asset(string path)
     {
         AlertServer.Asset? Read(string file, string type) => File.Exists(file) ? new(File.ReadAllBytes(file), type) : null;
-        if (path is "/" or "/overlays") return Read(Path.Combine(Pages, "index.html"), "text/html; charset=utf-8"); if (path is "/farm" or "/bottom") return Read(Path.Combine(Pages, "farm.html"), "text/html; charset=utf-8"); if (path == "/farm.js") return Read(Path.Combine(Pages, "farm.js"), "text/javascript; charset=utf-8"); if (path == "/farm.css") return Read(Path.Combine(Pages, "farm.css"), "text/css; charset=utf-8"); if (path == "/capsules.js") return Read(Path.Combine(Pages, "capsules.js"), "text/javascript; charset=utf-8"); if (path == "/events.js") return Read(Path.Combine(Pages, "events.js"), "text/javascript; charset=utf-8"); if (path == "/events.css") return Read(Path.Combine(Pages, "events.css"), "text/css; charset=utf-8");
-        if (path == "/font/standard") return Read(ProjectSettings.GlobalizePath("res://assets/ui/body.woff2"), "font/woff2"); if (!path.StartsWith("/font/")) return null; string id = path[6..];
-        if (Fonts.Shipped.Any(f => f.Id == id && id != "")) return Read(Path.Combine(FontFolder, id + ".woff2"), "font/woff2"); return id.StartsWith("file:") && Path.GetFileName(id[5..]) == id[5..] ? Read(Path.Combine(Fonts.Folder, id[5..]), "font/" + Path.GetExtension(id).TrimStart('.')) : null;
+        if (path is "/" or "/overlays") return Read(Release.Shared("alerts/index.html"), "text/html; charset=utf-8"); if (path is "/farm" or "/bottom") return Read(Release.Shared("alerts/farm.html"), "text/html; charset=utf-8"); if (path == "/farm.js") return Read(Release.Shared("alerts/farm.js"), "text/javascript; charset=utf-8"); if (path == "/farm.css") return Read(Release.Shared("alerts/farm.css"), "text/css; charset=utf-8"); if (path == "/capsules.js") return Read(Release.Shared("alerts/capsules.js"), "text/javascript; charset=utf-8"); if (path == "/events.js") return Read(Release.Shared("alerts/events.js"), "text/javascript; charset=utf-8"); if (path == "/events.css") return Read(Release.Shared("alerts/events.css"), "text/css; charset=utf-8");
+        if (path == "/font/standard") return Read(Release.Shared("body.woff2"), "font/woff2"); if (!path.StartsWith("/font/")) return null; string id = path[6..];
+        if (Fonts.Shipped.Any(f => f.Id == id && id != "")) return Read(Release.Shared($"fonts/{id}.woff2"), "font/woff2"); return id.StartsWith("file:") && Path.GetFileName(id[5..]) == id[5..] ? Read(Path.Combine(Fonts.Folder, id[5..]), "font/" + Path.GetExtension(id).TrimStart('.')) : null;
     }
 
     // ---- Showing ---------------------------------------------------------------------------------

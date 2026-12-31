@@ -3,6 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Only .NET itself is needed, not its web server part. -->
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>OstrichFarm.Game</RootNamespace>
   </PropertyGroup>

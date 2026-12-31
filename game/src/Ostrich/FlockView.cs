@@ -81,23 +81,30 @@ public sealed partial class FlockView : Node3D
         SyncMs = SyncMs * 0.95 + (Time.GetTicksUsec() - t) / 1000.0 * 0.05;
     }
 
-    /// <summary>Shows the nearest names and hides any that would overlap them, so a crowd stays readable.</summary>
+    /// <summary>How far away a name may be from this camera. The setting goes from the front edge of the farm to its far end, so it means the same in every scene.</summary>
+    private float Reach(Camera3D camera, bool bottom)
+    {
+        float k = _settings.Current.Nameplates.Range; if (k <= 0) return -1; if (k >= 1) return float.MaxValue; var b = _sim.Enclosure; var c = camera.GlobalPosition; const float high = 2.6f; if (bottom) return Mathf.Lerp(30 - b[3], 30 - b[1], k);
+        float near = c.DistanceTo(new Vector3(Mathf.Clamp(c.X, b[0], b[2]), high, Mathf.Clamp(c.Z, b[1], b[3]))), far = 0; foreach (int x in new[] { 0, 2 }) foreach (int z in new[] { 1, 3 }) far = Math.Max(far, c.DistanceTo(new Vector3(b[x], high, b[z]))); return Mathf.Lerp(near, far, k);
+    }
+
+    /// <summary>Shows the nearest names and hides any that would overlap them, so a crowd stays readable. At the highest setting every name is shown, and those in the way move up.</summary>
     private void Declutter(Camera3D camera, bool bottom)
     {
-        _placed.Clear(); _candidates.Clear();
-        void Show(OstrichView v, bool on) { if (bottom) v.BottomNameShown = on; else v.NameplateShown = on; }
-        var screen = camera.GetViewport().GetVisibleRect().Size;
+        _placed.Clear(); _candidates.Clear(); bool all = _settings.Current.Nameplates.Range >= 1; float reach = Reach(camera, bottom);
+        void Show(OstrichView v, bool on) { if (bottom) v.BottomNameShown = on; else v.NameplateShown = on; if (!on) v.LiftName(bottom, 0); }
+        var screen = camera.GetViewport().GetVisibleRect().Size; _art.Through(all);
         foreach (var v in _views.Values)
-            if (v.NameplateArea(camera, screen, bottom) is { } a) _candidates.Add((v, a.Rect, (bottom ? v.BottomNameShown : v.NameplateShown) ? a.Distance - 1.5f : a.Distance)); else Show(v, false);
+            if (v.NameplateArea(camera, screen, bottom, reach) is { } a) _candidates.Add((v, a.Rect, (bottom ? v.BottomNameShown : v.NameplateShown) ? a.Distance - 1.5f : a.Distance)); else Show(v, false);
         // The bonus for names already visible stops two birds side by side from flickering.
         _candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
         foreach (var (v, rect, _) in _candidates)
         {
-            bool free = true;
-            foreach (var r in _placed) if (r.Intersects(rect)) { free = false; break; }
-            Show(v, free); if (free) _placed.Add(rect);
+            var at = rect; bool free = Free(at); if (all) { for (int i = 0; i < 40 && !free; i++) { float top = at.Position.Y; foreach (var r in _placed) if (r.Intersects(at)) top = Math.Min(top, r.Position.Y - rect.Size.Y - 1); if (top < 0) break; at.Position = new Vector2(at.Position.X, top); free = Free(at); } if (!free) at = rect; v.LiftName(bottom, rect.Position.Y - at.Position.Y); } else v.LiftName(bottom, 0);
+            Show(v, free || all); if (free || all) _placed.Add(at);
         }
     }
+    private bool Free(Rect2 a) { foreach (var r in _placed) if (r.Intersects(a)) return false; return true; }
 
     public void Select(string? id)
     {

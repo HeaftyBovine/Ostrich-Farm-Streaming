@@ -196,7 +196,7 @@ The scene file names the building, the place on the ground and the area on top (
 - **Without a screen** alerts are skipped, not saved up.
 - **Twitch:** follows need `moderator:read:followers`. Bits are read from the chat message. Anonymous gifts are `AnonymousGift`: an alert, but no ostrich.
 - **Formatting:** `RichText` keeps one style per letter and is saved with marks such as `[b]`. Only the streamer's text is parsed; `Fill` puts the viewer's words in afterwards as plain letters, so chat cannot format anything. The page receives finished runs and sets them as text.
-- **Capsules:** `Capsule` works out bubble, cloud, sign, ribbon and burst as polygons for every size. `capsules.js` has the same rules for the page, and a test compares both point by point. Bubble and cloud point at the talking ostrich only when they hold nothing but `{message}`.
+- **Capsules:** `Capsule` works out bubble, cloud, sign, ribbon and burst as polygons for every size. Card, framed board and ticket hold several things and come first for the backdrop, the shape behind a whole alert. `capsules.js` has the same rules for the page, and a test compares both point by point. Bubble and cloud point at the talking ostrich only when they hold nothing but `{message}`.
 - **Editor:** `LayoutEditor` has a tab per part. `RichEdit` is the text field, drawn with the same `RichLayout` as the preview. The included alerts have fixed ids and cannot be removed.
 
 ### Only their own words
@@ -242,6 +242,16 @@ A request with `Hold` is remembered by `BehaviorController`. Standing behaviors 
 - **The fence section under the show** holds while somebody is on it, and mends itself if a show begins there.
 - **Nothing is saved.** `Reset` runs with every world.
 - **Wheels** are cut out of the one-piece models by position (`ride.wheels` in `worlds.json`), which also gives the width, place and tread of the marks.
+
+### Updates and reports
+
+`UpdateCheck` (core) asks GitHub for the latest release of the repository in `config/release.json`, 5 seconds after the start and then daily. It accepts only `OstrichFarm-Setup-VERSION.exe` from that repository with a stated size and SHA-256, downloads after a click, checks both, and never starts anything. `Main.Install` starts the installer after another click and closes the app. Versions with a dash are never offered, because GitHub leaves pre-releases out of "latest".
+
+`Feedback` builds the link of the developer's form. Windows limits the length of links, so long reports are also copied. The app itself sends nothing.
+
+### Finished program
+
+`tools/release.sh` exports with Godot's release template and .NET, adds the folder `web` and packs installer (NSIS, per user) and .zip. Browsers need the original pages, sounds and fonts, but Godot packs converted ones, so `Release.Shared` finds them in `web`, or in the project when started from the source. A tag builds everything on GitHub, installs it on Windows there and runs the acceptance test in it.
 
 ## 7. Scenes and assets
 
@@ -292,7 +302,7 @@ A preset with `overlay` and `autoFit`. `CameraRig` works out an orthographic vie
 
 ### Control window
 
-The window takes its colour from the world on screen. `Ui.Paint` registers how each style gets its colour; `SetAccent` runs them again. Pages list their settings (`SettingEntry`) for the search. Sizes, folded groups and the tray switch are in `layout` of the settings; `Splitter` changes the wanted size and `AdminPanel.Arrange` applies what the window allows. Things from outside always come with `Ui.ShowFolder`. Fonts are Atkinson Hyperlegible Next and Bricolage Grotesque (SIL Open Font License, texts in `assets/ui`).
+The window takes its colour from the world on screen. `Ui.Paint` registers how each style gets its colour; `SetAccent` runs them again. Pages list their settings (`SettingEntry`) for the search. The Dashboard's sections can be moved (`Page.Order`, kept by title). Sizes, folded groups and the tray switch are in `layout` of the settings; `Splitter` changes the wanted size and `AdminPanel.Arrange` applies what the window allows. Things from outside always come with `Ui.ShowFolder`. Fonts are Atkinson Hyperlegible Next and Bricolage Grotesque (SIL Open Font License, texts in `assets/ui`).
 
 ### Cosmetics
 
@@ -330,7 +340,7 @@ A regular who first speaks just after a raid can therefore be mistaken for a rai
 
 **First-time** means first time in Ostrich Farm. EventSub chat messages do not carry Twitch's own first-message flag.
 
-**Drawing.** A shader stretches a 640x192 picture to any name length by repeating its middle. All plates share one material. In crowds the nearest names win.
+**Drawing.** A shader stretches a 640x192 picture to any name length by repeating its middle. All plates share one material. In crowds the nearest names win. `nameplates.range` goes from the front edge of the farm (0, only the fence) to its far end, measured for each camera. At 1 every name is shown: depth is ignored, and names in the way move up.
 
 ## 8. Behavior state machine
 
@@ -376,4 +386,4 @@ Reference: 1920x1080, 60 fps, 50 ostriches, medium quality.
 | 4 Sandbox | destructible component; physics debris; fence openings; saved damage; repair | 16 and 17 pass |
 | 5 Community | statistics, achievements, palette mapping, relationships | A viewer earns, keeps and wears something |
 | 6 Content | event scheduler; racing; second scene; incident report | A scene was added without changing the core |
-| 7 Finish | scene editor; profiling on real hardware; installer | Installs on a clean PC |
+| 7 Finish | scene editor; profiling on real hardware; installer (built) | Installs on a clean PC |

@@ -34,7 +34,7 @@ public class EditorTests
         string? node = new[] { "/opt/node22/bin/node", "/usr/bin/node", "/usr/local/bin/node" }.FirstOrDefault(File.Exists); if (node == null) { Check.Info = "no node here, not compared"; return; }
         (float W, float H, Vector2? Aim)[] sizes = [(600, 160, null), (600, 160, new(300, 400)), (300, 120, new(-200, 60)), (900, 80, new(1400, -300)), (90, 60, new(45, 200)), (700, 500, new(100, -200)), (400, 200, new(200, 100))];
         string file = Path.GetFullPath(Path.Combine(Files.Root, "alerts/capsules.js")); var ask = JsonSerializer.Serialize(sizes.Select(s => new { s.W, s.H, A = s.Aim is { } a ? new[] { a.X, a.Y } : null })); var start = new ProcessStartInfo(node) { RedirectStandardOutput = true, RedirectStandardError = true }; start.ArgumentList.Add("-e");
-        start.ArgumentList.Add($"const c=require({JsonSerializer.Serialize(file)});const o=[];for(const k of ['bubble','cloud','sign','ribbon','burst'])for(const s of {ask})o.push(c.shape(k,s.W,s.H,s.A,5).map(x=>[x.tone||0,x.line||0,x.edge?1:0,x.open?1:0,...x.p.flat()]));console.log(JSON.stringify(o))"); using var p = Process.Start(start)!; string made = p.StandardOutput.ReadToEnd(), err = p.StandardError.ReadToEnd(); p.WaitForExit(); Check.True(p.ExitCode == 0, err);
+        start.ArgumentList.Add($"const c=require({JsonSerializer.Serialize(file)});const o=[];for(const k of ['bubble','cloud','sign','ribbon','burst','card','board','ticket'])for(const s of {ask})o.push(c.shape(k,s.W,s.H,s.A,5).map(x=>[x.tone||0,x.line||0,x.edge?1:0,x.open?1:0,...x.p.flat()]));console.log(JSON.stringify(o))"); using var p = Process.Start(start)!; string made = p.StandardOutput.ReadToEnd(), err = p.StandardError.ReadToEnd(); p.WaitForExit(); Check.True(p.ExitCode == 0, err);
         var page = JsonSerializer.Deserialize<double[][][]>(made)!; int n = 0; foreach (var k in Capsule.All) foreach (var (w, h, aim) in sizes)
         {
             var here = Capsule.Shape(k.Id, w, h, aim, 5); var there = page[n++]; Check.Equal(here.Count, there.Length, $"{k.Id} {w}x{h} pieces");
@@ -44,6 +44,7 @@ public class EditorTests
     public void Capsules_hold_together() { foreach (var k in Capsule.All) foreach (var (w, h) in new[] { (5f, 5f), (40, 900), (1900, 30), (1900, 1000) }) foreach (var aim in new Vector2?[] { null, new(w / 2, h / 2), new(-5000, 9000), new(w, h) }) foreach (var piece in Capsule.Shape(k.Id, w, h, aim, 4)) Check.True(piece.Points.All(p => float.IsFinite(p.X) && float.IsFinite(p.Y)), $"{k.Id} {w}x{h}"); }
     public void Included_alerts_stay()
     {
+        Check.True(Capsule.BackdropOrder.Order().SequenceEqual(Capsule.All.Select(k => k.Id).Order()), "every shape can be a backdrop");
         var b = new AlertBook(); int n = b.All.Count; foreach (var a in b.All.ToList()) { Check.True(a.Included, a.Name); b.Remove(a.Id); } Check.Equal(n, b.All.Count, "all still there"); Check.True(!b.DefaultsMissing, "none missing");
         b.Save(AlertBook.Blank(AlertKind.Cheer, "Mine", "x", "", "") with { Id = "" }); var own = b.All[^1]; Check.True(!own.Included, "own"); b.Remove(own.Id); Check.Equal(n, b.All.Count, "own one gone");
     }

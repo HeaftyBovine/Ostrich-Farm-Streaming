@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>OstrichFarm.Core</RootNamespace>
   </PropertyGroup>

@@ -12,7 +12,7 @@ namespace OstrichFarm.Game.Admin;
 
 public sealed partial class DashboardPage : Page
 {
-    public override string Title => "Dashboard";
+    public override string Title => "Dashboard"; protected override List<string>? Order { get => S.Settings.Current.Layout.Dashboard; set => S.Settings.Change(s => s.Layout.Dashboard = value ?? new()); }
     protected override void Build()
     {
         var grid = Add(new GridContainer { Columns = 2 }); grid.AddThemeConstantOverride("h_separation", 8); grid.AddThemeConstantOverride("v_separation", 8);
@@ -26,7 +26,7 @@ public sealed partial class DashboardPage : Page
         Tile("people", "known viewers", () => $"{Math.Max(S.Database.ViewerCount(), S.Simulation.Flock.Count)}"); Tile("gauge", "frames per second", () => $"{Engine.GetFramesPerSecond():0}");
         Section("Stream"); Add(new LiveBadge(S.Live, S.Twitch)); var clock = Add(Ui.Note("")); OnLive(() => { clock.Text = LiveBadge.Clock(S.Live); clock.Visible = clock.Text != ""; });
         Buttons(("Reset session", () => { S.Actions.Reset(); S.Celebrations.Cancel(); S.Roof.Reset(); S.Lurk.Reset(); S.Chat.Clear(); S.Session.Reset(); }), ("Close the farm", () => Callable.From(() => App.CloseFarm("You closed the farm.")).CallDeferred())); Note("Reset session sends everyone home until they chat again. Close the farm also returns to the welcome screen. Nothing they own is lost.");
-        Section("Ready to stream?"); var ready = Add(Ui.Note("")); OnLive(() => ready.Text = Missing()); Buttons(("Twitch", () => Panel.OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart)), ("Channel points", () => Panel.OpenPage("Channel points and cosmetics")), ("Overlays", () => Panel.OpenPage("Twitch and OBS").OpenPart(StreamPage.SourcesPart)));
+        Section("Ready to stream?"); var ready = Add(Ui.Note("")); OnLive(() => ready.Text = Missing()); Buttons(("Twitch", () => Panel.OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart)), ("Channel points", () => Panel.OpenPage("Redeems")), ("Overlays", () => Panel.OpenPage("Twitch and OBS").OpenPart(StreamPage.SourcesPart)));
         Section("Quick actions");
         Buttons(("Everyone dance", () => All("dance")), ("Everyone rest", () => All("rest")));
         Buttons(("Resume normal behavior", () => { foreach (var o in S.Simulation.Flock) o.Behavior.Clear(o.Body, S.Simulation); }));
@@ -35,6 +35,13 @@ public sealed partial class DashboardPage : Page
         Core.Config.PopulationPolicy[] order = [Core.Config.PopulationPolicy.SleepersThenLeastActive, Core.Config.PopulationPolicy.SleepersThenQueue, Core.Config.PopulationPolicy.ReplaceLeastActive, Core.Config.PopulationPolicy.Queue]; Choice("When the farm is full", ["Sleepers, then least active", "Sleepers, then wait", "Replace least active", "Wait in line"], () => Math.Max(0, Array.IndexOf(order, S.Settings.Current.Population.WhenFull)), v => S.Settings.Change(s => s.Population.WhenFull = order[v])); Note("With sleepers first, one of them goes home before anyone else has to go or wait. Sleepers are those in bed in the barn, through !lurk or for being inactive. Anyone else is safe for a minute after chatting.");
         Number("Send to bed after inactivity", 0, 1440, 5, () => S.Settings.Current.Population.BedMinutes, v => S.Settings.Change(s => s.Population.BedMinutes = (float)v), "min");
         Number("Send home after inactivity", 0, 1440, 5, () => S.Settings.Current.Population.InactiveMinutes, v => S.Settings.Change(s => s.Population.InactiveMinutes = (float)v), "min"); Note("0 means never. Both count from the last message, so bed should come before home. The next message wakes a sleeper. Nothing is ever deleted when an ostrich goes home.");
+        Section("Nameplates");
+        Toggle("Names above the ostriches", () => S.Settings.Current.Nameplates.Visible, v => S.Settings.Change(s => s.Nameplates.Visible = v));
+        Toggle("Show plates", () => S.Settings.Current.Nameplates.ShowPlates, v => S.Settings.Change(s => s.Nameplates.ShowPlates = v)); Toggle("Show line under the name", () => S.Settings.Current.Nameplates.ShowCaptions, v => S.Settings.Change(s => s.Nameplates.ShowCaptions = v));
+        Slider("Text size", 16, 80, 1, () => S.Settings.Current.Nameplates.FontSize, v => S.Settings.Change(s => s.Nameplates.FontSize = (int)v));
+        Slider("Show names", 0, 100, 1, () => S.Settings.Current.Nameplates.Range * 100, v => S.Settings.Change(s => s.Nameplates.Range = (float)v / 100), "", "From only the ostrich on the fence, over the front of the farm, to every single one.", text: v => v <= 0 ? "On the fence" : v >= 100 ? "Everybody" : $"{v:0}%");
+        var far = Add(Ui.Note("")); OnRefresh(() => far.Text = S.Settings.Current.Nameplates.Range switch { <= 0 => "Only the ostrich on the fence has a name.", >= 1 => "Every name in the picture is shown, also through walls. Names that would cover each other move up.", _ => "The nearest ones. In a crowd, names that would cover another one are left out." });
+        Toggle("Plate for first-time chatters", () => S.Settings.Current.Nameplates.FirstTimePlates, v => S.Settings.Change(s => s.Nameplates.FirstTimePlates = v)); Note("First time means first time in Ostrich Farm. On your first streams with it that is everyone, so you may want to switch this on later.");
         Section("Right now");
         Value("World", () => S.Worlds.Current.Name); Value("Chosen by", () => S.Worlds.ActiveProgram is { } p ? p : S.Worlds.By != "" ? S.Worlds.By.Replace(" redeemed it", "") : "you");
         Value("Time of day", () => { if (S.Scene.Light.Fixed) return "set by the world"; float h = S.Scene.Light.Hour; return $"{(int)h:00}:{(int)(h % 1 * 60):00}"; });
@@ -45,7 +52,7 @@ public sealed partial class DashboardPage : Page
     private string Missing()
     {
         var t = S.Twitch; var l = new List<string>(); if (S.Settings.Current.Twitch.ClientId.Trim() == "") l.Add("Twitch is not set up."); else if (!t.Login.HasToken) l.Add("You are not signed in with Twitch."); else if (t.State != Core.Twitch.TwitchState.Live) l.Add(t.Problem != "" ? t.Problem : "Twitch is not connected."); else foreach (var p in t.Parts.Where(p => p.Problem != "")) l.Add($"{p.Name}: {p.Problem}");
-        if (!S.Settings.Current.Twitch.ManageRewards) l.Add("The farm's channel point rewards are not on your channel. Switch on \"Keep these rewards on my channel\" under Channel points and cosmetics."); if (!S.Settings.Current.Alerts.Enabled) l.Add("Alerts are switched off."); else if (!(S.Alerts.Server?.Screens.Count > 0)) l.Add("Alerts have nowhere to appear. Open the overlay window, or add the Overlays source in OBS."); return l.Count == 0 ? "Everything is connected." : string.Join("\n", l.Select(x => "\u2022 " + x));
+        if (!S.Settings.Current.Twitch.ManageRewards) l.Add("The farm's channel point rewards are not on your channel. Switch on \"Keep these rewards on my channel\" under Redeems."); if (!S.Settings.Current.Alerts.Enabled) l.Add("Alerts are switched off."); else if (!(S.Alerts.Server?.Screens.Count > 0)) l.Add("Alerts have nowhere to appear. Open the overlay window, or add the Overlays source in OBS."); return l.Count == 0 ? "Everything is connected." : string.Join("\n", l.Select(x => "\u2022 " + x));
     }
     private string Uses(string view) => S.Sources.Watched(view) ? "connected" : "not connected";
     private void All(string id)
@@ -323,6 +330,7 @@ public sealed partial class AppPage : Page
     private Label _check = null!;
     protected override void Build()
     {
+        Section("Updates"); Value("This version", () => Release.Version); var news = Add(new UpdateBar(App.Updates, S.Settings, true)); Entry("Update available", news); var said = Add(Ui.Note("")); OnLive(() => said.Text = UpdateBar.Says(App.Updates)); Toggle("Look for updates once a day", () => S.Settings.Current.Updates.Check, v => S.Settings.Change(s => s.Updates.Check = v), "Asks GitHub for the newest version number. Nothing is downloaded until you say so."); Buttons(("Check now", () => { S.Settings.Change(s => s.Updates.Skip = ""); App.Updates.Look(); }), ("Update log", () => Panel.ShowLog()));
         Section("Window"); Toggle(TrayIcon.Supported ? "Close to system tray" : "Close button minimizes", () => S.Settings.Current.Layout.CloseToTray, v => S.Settings.Change(s => s.Layout.CloseToTray = v), "The farm, Twitch and the browser sources keep running.");
         Note(TrayIcon.Supported ? "The close button then puts Ostrich Farm next to the clock. Click the ostrich there to open it again, or right-click it to quit. If you cannot find the icon, start Ostrich Farm once more: the running one comes back." : "The system tray is only used on Windows.");
         Buttons((TrayIcon.Supported ? "Hide to tray now" : "Minimize now", () => S.Tray.Hide()), ("Reset panel sizes", () => S.Settings.Change(s => s.Layout.Navigation = s.Layout.Settings = s.Layout.Preview = 0))); Note("Drag the gaps between the panels to resize them. Double-click a gap for the normal size.");

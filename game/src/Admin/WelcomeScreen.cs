@@ -65,7 +65,7 @@ public sealed partial class WelcomeScreen : Control
     }
     private static Label Words(int size, Color c, bool bold = false) { var l = Ui.Note(""); l.AddThemeColorOverride("font_color", c); l.AddThemeFontSizeOverride("font_size", size); if (bold) l.AddThemeFontOverride("font", Ui.BoldFont); l.Visible = false; return l; }
 
-    public void Setup(SettingsService settings, TwitchConnection twitch, StreamWatch live, Action open)
+    public void Setup(SettingsService settings, TwitchConnection twitch, StreamWatch live, Core.App.UpdateCheck updates, Action open)
     {
         (_settings, _twitch, _live) = (settings, twitch, live); Name = "WelcomeScreen"; Ui.SetAccent(new Color("#f0b44c")); Theme = Ui.CreateTheme(); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); Color cream = BarnWall.Cream, soft = new Color("#ecd2bd");
         var view = new TextureRect { Texture = GD.Load<Texture2D>("res://assets/ui/welcome.jpg"), StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore }; AddChild(view); var wall = new BarnWall(); AddChild(wall);
@@ -78,10 +78,13 @@ public sealed partial class WelcomeScreen : Control
         _about = Words(18, cream, true); col.AddChild(_about); _clock = Words(15, soft); col.AddChild(_clock);
         _sign = Knob("Sign in with Twitch", () => { _device = null; twitch.Start(fresh: true, connect: false); }, BarnWall.Shade, cream, 18, 11, "chat"); col.AddChild(_sign); var code = new VBoxContainer(); code.AddThemeConstantOverride("separation", 4); _code = code; col.AddChild(code); code.AddChild(Ui.Label("Approve this code on Twitch", cream, 17)); var both = new HBoxContainer(); both.AddThemeConstantOverride("separation", 18); code.AddChild(both); _codeText = Ui.Heading("", 38); _codeText.AddThemeColorOverride("font_color", BarnWall.Sun); both.AddChild(_codeText); var stop = Knob("Cancel", () => twitch.Stop(), BarnWall.Shade, cream, 16, 7); stop.SizeFlagsVertical = SizeFlags.ShrinkCenter; both.AddChild(stop);
         Gap(8); _open = Knob("Open the Farm", open, BarnWall.Sun, new Color("#3a1410"), 26, 17); col.AddChild(_open); _hint = Words(15, soft); col.AddChild(_hint);
-        Push(1.4f); col.AddChild(Ui.Label($"Version {ProjectSettings.GetSetting("application/config/version")}, made by TooManyHooks", soft, 13));
+        Gap(6); col.AddChild(new UpdateBar(updates, settings, true)); Push(1.4f);
+        var foot = new HFlowContainer(); foot.AddThemeConstantOverride("h_separation", 18); col.AddChild(foot); foot.AddChild(Ui.Label($"Version {Release.Version}, made by TooManyHooks", soft, 13)); void Link(string text, Action act) { var l = new LinkButton { Text = text, Underline = LinkButton.UnderlineMode.Always, FocusMode = FocusModeEnum.All }; l.AddThemeFontSizeOverride("font_size", 13); foreach (var k in new[] { "font_color", "font_focus_color", "font_pressed_color" }) l.AddThemeColorOverride(k, cream); l.AddThemeColorOverride("font_hover_color", BarnWall.Sun); l.Pressed += act; foot.AddChild(l); } Link("Update log", ShowLog); Link("Report a problem or suggest something", ShowFeedback);
         // The wall keeps its width while there is room; the picture gets the rest.
         void Place() { float w = Size.X < 900 ? Size.X : Math.Clamp(Size.X * 0.42f, 560, 760); wall.Position = Vector2.Zero; wall.Size = new Vector2(w, Size.Y); view.Visible = w < Size.X; view.Position = new Vector2(w, 0); view.Size = new Vector2(Math.Max(1, Size.X - w), Size.Y); } Resized += Place; Place(); Fill(); _open.GrabFocus();
     }
+
+    public void ShowLog() => Sheet.Show(this, "Update log", new LogView()); public void ShowFeedback() => Sheet.Show(this, "Report or suggest", new FeedbackForm(FeedbackForm.Basics));
 
     /// <summary>Shown while the farm is being loaded.</summary>
     public void Busy(string what) { _busy = true; _open.Disabled = true; _open.Text = what; _note.Visible = false; }

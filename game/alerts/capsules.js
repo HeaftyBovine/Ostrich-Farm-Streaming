@@ -41,6 +41,16 @@ const capsules = (() => {
       const t = clamp(h * 0.55, 18, 70), drop = h * 0.2, fold = t * 0.55;
       for (const side of [0, 1]) { const m = (x, y) => [side === 0 ? x : w - x, y], back = [m(fold, drop), m(-t, drop), m(-t * 0.45, drop + h / 2), m(-t, drop + h), m(fold, drop + h)], under = [m(0, h), m(fold, h), m(fold, h + drop)]; add(back, -0.18); rim(back); add(under, -0.5); rim(under); }
       const front = [[0, 0], [w, 0], [w, h], [0, h]]; add(front); for (const y of [h * 0.09, h * 0.91]) add([[0, y], [w, y]], 0.28, Math.max(1.5, edge * 0.5), false, true); rim(front);
+    } else if (kind === 'card') {
+      const r = Math.min(Math.min(w, h) * 0.18, 26), bar = Math.min(edge * 1.6, w * 0.2), p = round(w, h, r); add(p.map(q => [q[0], q[1] + 9]), -0.55); add(p);
+      if (bar > 0) { const lean = y => { const over = clamp(r - Math.min(y, h - y), 0, r); return r - Math.sqrt(r * r - over * over); }, side = [], top = bar >= r ? 0 : r - Math.sqrt(r * r - (r - bar) * (r - bar)); for (let i = 0; i <= 24; i++) { const y = top + (h - 2 * top) * i / 24; side.push([lean(y), y]); } side.push([bar, h - top], [bar, top]); add(side, 0, 0, true); }
+    } else if (kind === 'board') {
+      const f = edge * 3.4, box = o => [[-o, -o], [w + o, -o], [w + o, h + o], [-o, h + o]]; if (f > 0) add(box(f), 0, 0, true); add(box(0));
+      if (f > 0) { add(box(0), -0.45, Math.max(1.5, edge * 0.5)); add(box(f), -0.62, Math.max(1.5, edge * 0.45)); for (const sx of [0, 1]) for (const sy of [0, 1]) { const q = o => [sx === 0 ? -o : w + o, sy === 0 ? -o : h + o]; add([q(0), q(f)], -0.62, Math.max(1.2, edge * 0.35), false, true); } }
+    } else if (kind === 'ticket') {
+      const r = clamp(Math.min(w, h) * 0.17, 5, 30), mid = r * 0.62, p = [], half = Math.PI / 2, bite = (x, y, rr, from, sweep) => { for (let i = 0; i <= 8; i++) { const u = from + sweep * i / 8; p.push([x + Math.cos(u) * rr, y + Math.sin(u) * rr]); } };
+      bite(w, 0, r, Math.PI, -half); bite(w, h / 2, mid, -half, -Math.PI); bite(w, h, r, -half, -half); bite(0, h, r, 0, -half); bite(0, h / 2, mid, half, -Math.PI); bite(0, 0, r, half, -half); add(p); rim(p);
+      const stub = Math.min(r * 1.55, w * 0.25), dash = Math.max(5, h * 0.05), n = Math.max(1, Math.trunc((h - 2 * dash) / (2 * dash))), gap = (h - n * dash) / (n + 1); for (const x of [stub, w - stub]) for (let i = 0; i < n; i++) { const y = gap + i * (dash + gap); add([[x, y], [x, y + dash]], -0.32, Math.max(2, edge * 0.7), false, true); }
     } else if (kind === 'burst') {
       const a = w / 2, b = h / 2, n = clamp(even((w + h) / 62), 11, 34), p = [];
       for (let i = 0; i < n * 2; i++) { const u = i / (n * 2) * TAU - Math.PI / 2, k = i % 2 === 1 ? 0.80 : 0.98 + 0.09 * Math.sin(i * 2.4); p.push([a + squircle(Math.cos(u)) * a * k, b + squircle(Math.sin(u)) * b * k]); }

@@ -9,7 +9,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>What ostriches do when viewers subscribe, arrive or are banned.</summary>
 public sealed partial class ShowsPage : Page
 {
-    public override string Title => "Shows and arrivals";
+    public override string Title => "Events";
     private EventSettings E() => S.Settings.Current.Events;
     protected override void Build() => Parts(_ => true, ("Fence", Fence), ("Barn", Barn), ("Bubbles", Bubbles), ("Arrivals", Arrivals), ("Bans", Bans), ("Test", Test));
 
@@ -60,6 +60,10 @@ public sealed partial class ShowsPage : Page
         Toggle("Move the camera", () => E().GateCamera, v => S.Settings.Change(s => s.Events.GateCamera = v)); Preset("Camera preset", () => E().GatePreset, (e, v) => e.GatePreset = v);
         Number("Stay for", 1, 120, 1, () => E().GateSeconds, v => S.Settings.Change(s => s.Events.GateSeconds = (float)v), "s"); Number("Then leave the camera alone for", 0, 600, 5, () => E().GatePause, v => S.Settings.Change(s => s.Events.GatePause = (float)v), "s");
         Note("Arrivals are skipped while an ostrich is on the fence or waiting for it. Afterwards the camera returns to your own view. If you move it yourself during a shot, it stays with you.");
+        Section("Raids");
+        Number("New chatters count as raiders for", 0, 120, 1, () => S.Settings.Current.Nameplates.RaidWindowMinutes, v => S.Settings.Change(s => s.Nameplates.RaidWindowMinutes = (float)v), "min");
+        Toggle("Keep raid plates on later streams", () => S.Settings.Current.Nameplates.KeepRaidPlates, v => S.Settings.Change(s => s.Nameplates.KeepRaidPlates = v));
+        Note("Twitch does not say who came with a raid, only how many. Chatters who are new to the stream after a raid get its plate, up to that number.");
     }
 
     private void Bans()
@@ -81,24 +85,5 @@ public sealed partial class ShowsPage : Page
         Add(info); Section("In progress"); var list = Add(Ui.Note(""));
         OnLive(() => list.Text = S.Celebrations.Shows.Count == 0 ? "Nothing right now." : string.Join("\n", S.Celebrations.Shows.Take(15).Select(x => $"{x.Event.Viewer.DisplayName}: {x.Stage switch { Core.Simulation.CelebrationDirector.Stage.Waiting => "waiting", Core.Simulation.CelebrationDirector.Stage.OnTheWay => "on the way", _ => "on the fence" }}")));
         Buttons(("Stop all", () => S.Celebrations.Cancel()));
-    }
-}
-
-/// <summary>What floats above their heads, and who counts as a raider.</summary>
-public sealed partial class CrowdPage : Page
-{
-    public override string Title => "Names and raids";
-    protected override void Build()
-    {
-        Section("Nameplates");
-        Toggle("Show names", () => S.Settings.Current.Nameplates.Visible, v => S.Settings.Change(s => s.Nameplates.Visible = v));
-        Toggle("Show plates", () => S.Settings.Current.Nameplates.ShowPlates, v => S.Settings.Change(s => s.Nameplates.ShowPlates = v)); Toggle("Show line under the name", () => S.Settings.Current.Nameplates.ShowCaptions, v => S.Settings.Change(s => s.Nameplates.ShowCaptions = v));
-        Slider("Text size", 16, 80, 1, () => S.Settings.Current.Nameplates.FontSize, v => S.Settings.Change(s => s.Nameplates.FontSize = (int)v));
-        Slider("Visible up to", 5, 100, 1, () => S.Settings.Current.Nameplates.MaxDistance, v => S.Settings.Change(s => s.Nameplates.MaxDistance = (float)v), " m");
-        Toggle("Plate for first-time chatters", () => S.Settings.Current.Nameplates.FirstTimePlates, v => S.Settings.Change(s => s.Nameplates.FirstTimePlates = v)); Note("First time means first time in Ostrich Farm. On your first streams with it that is everyone, so you may want to switch this on later.");
-        Section("Raids");
-        Number("New chatters count as raiders for", 0, 120, 1, () => S.Settings.Current.Nameplates.RaidWindowMinutes, v => S.Settings.Change(s => s.Nameplates.RaidWindowMinutes = (float)v), "min");
-        Toggle("Keep raid plates on later streams", () => S.Settings.Current.Nameplates.KeepRaidPlates, v => S.Settings.Change(s => s.Nameplates.KeepRaidPlates = v));
-        Note("Twitch does not say who came with a raid, only how many. Chatters who are new to the stream after a raid get its plate, up to that number.");
     }
 }

@@ -30,6 +30,7 @@ public sealed class GameSettings
     public AlertSettings Alerts { get; set; } = new();
     public SourceSettings Sources { get; set; } = new();
     public LayoutSettings Layout { get; set; } = new();
+    public UpdateSettings Updates { get; set; } = new();
 
     /// <summary>True while only ostriches and objects are drawn, with nothing behind them.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool SeeThrough => Broadcast.Transparent || Overlay.Active;
@@ -61,7 +62,8 @@ public sealed class GameSettings
         q.PathRequestsPerFrame = I("performance.pathRequestsPerFrame", q.PathRequestsPerFrame, 1, 32);
         q.FullAnimationDistance = F("performance.fullAnimationDistance", q.FullAnimationDistance, 0, 200);
         Nameplates.FontSize = I("nameplates.fontSize", Nameplates.FontSize, 12, 96);
-        Nameplates.MaxDistance = F("nameplates.maxDistance", Nameplates.MaxDistance, 0, 200);
+        if (Nameplates.MaxDistance is { } metres) { Nameplates.Range = Math.Clamp((metres - 12) / 32, 0, 0.9f); Nameplates.MaxDistance = null; } Nameplates.Range = F("nameplates.range", Nameplates.Range, 0, 1);
+        Layout.Dashboard ??= new(); Updates.Skip ??= "";
         Nameplates.RaidWindowMinutes = F("nameplates.raidWindowMinutes", Nameplates.RaidWindowMinutes, 0, 120);
         var e = Events;
         e.GateSeconds = F("events.gateSeconds", e.GateSeconds, 1, 120); e.GatePause = F("events.gatePause", e.GatePause, 0, 600);
@@ -94,7 +96,10 @@ public sealed class PerformanceSettings { public float RenderScale { get; set; }
     /// <summary>Settings saved before 0.6.0. Converted by Normalize.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public float? AiUpdatesPerSecond { get; set; }
     public int PathRequestsPerFrame { get; set; } = 4; public float FullAnimationDistance { get; set; } = 30; public float WeatherAmount { get; set; } = 1; }
-public sealed class NameplateSettings { public bool Visible { get; set; } = true; public int FontSize { get; set; } = 36; public float MaxDistance { get; set; } = 45; public bool ShowPlates { get; set; } = true; public bool ShowCaptions { get; set; } = true; public bool FirstTimePlates { get; set; } = true; public bool KeepRaidPlates { get; set; } = true; public float RaidWindowMinutes { get; set; } = 10; }
+public sealed class NameplateSettings { public bool Visible { get; set; } = true; public int FontSize { get; set; } = 36; /** <summary>How deep into the farm names are shown: 0 only on the fence, 1 everybody, even in a crowd.</summary> */ public float Range { get; set; } = 0.9f;
+    /// <summary>Metres, in settings saved before 1.0. Converted by Normalize.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public float? MaxDistance { get; set; }
+    public bool ShowPlates { get; set; } = true; public bool ShowCaptions { get; set; } = true; public bool FirstTimePlates { get; set; } = true; public bool KeepRaidPlates { get; set; } = true; public float RaidWindowMinutes { get; set; } = 10; }
 public sealed class WorldRule { /** <summary>Where the program is, if it was chosen as a file.</summary> */ public string Path { get; set; } = ""; public string Program { get; set; } = ""; public string World { get; set; } = "farm"; public bool Enabled { get; set; } = true; }
 public sealed class WorldSettings { public string Current { get; set; } = "farm"; public bool AutoSwitch { get; set; } = true; public List<WorldRule> Rules { get; set; } = new(); public float Delay { get; set; } = 3; public float TransitionSeconds { get; set; } = 3.5f; public PizzaSettings Pizza { get; set; } = new(); }
 public sealed class EventSettings
@@ -152,7 +157,9 @@ public sealed class SourceSettings
     public int BottomWidth { get; set; } = 1920; public int BottomHeight { get; set; } = 540;
 }
 /// <summary>Sizes of the parts of the control window in pixels. 0 means automatic.</summary>
-public sealed class LayoutSettings { public float Navigation { get; set; } public float Settings { get; set; } public float Preview { get; set; } public List<string> Closed { get; set; } = new(); public bool CloseToTray { get; set; } }
+/// <summary>Skip: a version the streamer does not want to be asked about again.</summary>
+public sealed class UpdateSettings { public bool Check { get; set; } = true; public string Skip { get; set; } = ""; }
+public sealed class LayoutSettings { /** <summary>Order of the parts of the dashboard, by title. Those not listed keep their place at the end.</summary> */ public List<string> Dashboard { get; set; } = new(); public float Navigation { get; set; } public float Settings { get; set; } public float Preview { get; set; } public List<string> Closed { get; set; } = new(); public bool CloseToTray { get; set; } }
 public enum OverlayScenery { FrontFence, Nothing, Everything }
 /// <summary>The view for the bottom edge of a stream. Active follows the camera preset in use.</summary>
 public sealed class OverlaySettings { public bool Active { get; set; } /** <summary>1 shows the whole width of the farm. 2 makes the ostriches twice as large.</summary> */ public float Size { get; set; } = 1; public OverlayScenery Scenery { get; set; } public bool Shadows { get; set; } = true; }

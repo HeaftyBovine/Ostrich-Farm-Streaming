@@ -48,7 +48,7 @@ public sealed record Alert
     public AlertBox Image { get; init; } = new() { X = 0.72f, Y = 0.08f, W = 0.2f, H = 0.34f, Order = 1 };
 
     /// <summary>A shape behind everything else, off until wanted.</summary>
-    public AlertBox Frame { get; init; } = new() { Visible = false, X = 0.08f, Y = 0.4f, W = 0.84f, H = 0.54f, Order = -1, Capsule = Alerts.Capsule.Sign, Back = "#b9793f", BackOpacity = 1, Edge = "#4a2a12", Hug = false };
+    public AlertBox Frame { get; init; } = new() { Visible = false, X = 0.08f, Y = 0.4f, W = 0.84f, H = 0.54f, Order = -1, Capsule = Alerts.Capsule.Card, Back = "#20292c", BackOpacity = 1, Edge = "#f0b44c", EdgeWidth = 8, Hug = false };
     public bool Included => AlertBook.IsDefault(Id);
 
     public AlertBox this[string part] => part switch { "headline" => Headline, "details" => Details, "message" => Message, "video" => Video, "head" => Head, "image" => Image, "frame" => Frame, _ => throw new ArgumentException(part) };

@@ -28,6 +28,12 @@ public sealed class NameplateArt
         Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/nameplate.gdshader"), RenderPriority = -1 };
         Material.SetShaderParameter("plates", tex);
     }
+    /// <summary>True while names may be seen through buildings, because every one of them is wanted.</summary>
+    public bool SeeThrough { get; private set; } private Shader? _normal, _through;
+    public void Through(bool on)
+    {
+        if (on == SeeThrough) return; SeeThrough = on; if (Material == null) return; _normal ??= Material.Shader; _through ??= new Shader { Code = _normal.Code.Replace("depth_draw_never,", "depth_draw_never, depth_test_disabled,") }; Material.Shader = on ? _through : _normal;
+    }
     public int LayerOf(string id) => _layers.GetValueOrDefault(id, -1);
 }
 
@@ -89,8 +95,8 @@ public sealed partial class NameTag : Node3D
     /// <summary>Screen rectangle of the tag, after adjusting its size to the distance. Null when it is behind the camera or outside the picture.</summary>
     public Rect2? Fit(Camera3D camera, Vector2 screen)
     {
-        var at = GlobalPosition; if (camera.IsPositionBehind(at)) return null;
-        var c = camera.UnprojectPosition(at); float metre = camera.UnprojectPosition(at + camera.GlobalBasis.Y).DistanceTo(c), natural = _name.FontSize * Base * metre, tall = Math.Max(screen.Y, screen.X * 0.5625f); // a flat strip gets names as large as a normal picture
+        var at = GlobalPosition; _up = camera.GlobalBasis.Y; if (camera.IsPositionBehind(at)) return null;
+        var c = camera.UnprojectPosition(at); float metre = camera.UnprojectPosition(at + camera.GlobalBasis.Y).DistanceTo(c), natural = _name.FontSize * Base * (_metre = metre), tall = Math.Max(screen.Y, screen.X * 0.5625f); // a flat strip gets names as large as a normal picture
         // Near names would fill the screen and far ones would be specks, so the size on screen is kept in a narrow band.
         float band = _name.FontSize / 36f * tall, pixel = Base * Math.Clamp(natural, 0.017f * band, 0.030f * band) / Math.Max(natural, 0.01f);
         if (Math.Abs(pixel - _pixel) > _pixel * 0.01f) Resize(pixel);
@@ -98,6 +104,17 @@ public sealed partial class NameTag : Node3D
         _captionFits = _captionText != "" && _caption.FontSize * pixel * metre > 0.0115f * tall;
         var size = Extent * pixel * metre; var rect = new Rect2(c - size / 2, size);
         return rect.Intersects(new Rect2(Vector2.Zero, screen)) ? rect : null;
+    }
+
+    private float _lift, _liftTo, _metre = 1; private Vector3 _up = Vector3.Up;
+    /// <summary>Upwards on the picture, in pixels.</summary>
+    public void LiftTo(float pixels) { _liftTo = pixels / Math.Max(1, _metre); if (!Shown) _lift = _liftTo; }
+    public Vector3 Lifted => _up * _lift;
+    public override void _Process(double delta)
+    {
+        // Without depth, names are also seen through walls and trees. The plate has its own switch in the shared material.
+        if (_name.NoDepthTest != _art.SeeThrough) _name.NoDepthTest = _caption.NoDepthTest = _art.SeeThrough; if (_lift == 0 && _liftTo == 0) return;
+        _lift = Mathf.Lerp(_lift, _liftTo, 1 - MathF.Exp(-(float)delta * 9)); if (Math.Abs(_lift - _liftTo) < 0.002f) _lift = _liftTo; var at = GlobalBasis.Inverse() * (_up * _lift); _name.Position = _caption.Position = _plate.Position = at;
     }
 
     /// <summary>Name, plate and caption always appear and disappear together.</summary>

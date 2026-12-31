@@ -182,16 +182,18 @@ public sealed partial class OstrichView : OstrichFigure
     /// <summary>
     /// Screen rectangle the nameplate would occupy, or null when it should not be shown at all.
     /// </summary>
-    public (Rect2 Rect, float Distance)? NameplateArea(Camera3D camera, Vector2 screen, bool bottom = false)
+    public (Rect2 Rect, float Distance)? NameplateArea(Camera3D camera, Vector2 screen, bool bottom, float limit)
     {
-        if (bottom) { if (!_nameSettings.Visible || _low == null || OnRoof) return null; return _low.Fit(camera, screen) is { } r ? (r, Bird.Body.Raised ? 0 : 30 - _low.GlobalPosition.Z) : null; }
-        float d = camera.GlobalPosition.DistanceTo(_tag.GlobalPosition);
-        if (!_nameSettings.Visible || (d > _nameSettings.MaxDistance && !Selected && !Bird.Body.Raised)) return null;
-        return _tag.Fit(camera, screen) is { } rect ? (rect, Selected || Bird.Body.Raised ? 0 : d) : null;
+        var tag = bottom ? _low : _tag; if (!_nameSettings.Visible || tag == null || bottom && OnRoof) return null;
+        // Whoever is on the fence always has a name. At the very lowest setting nobody else has.
+        float d = bottom ? 30 - tag.GlobalPosition.Z : camera.GlobalPosition.DistanceTo(tag.GlobalPosition); bool star = Bird.Body.Raised && !OnRoof; if (!star && (limit < 0 || d > limit && !Selected && !OnRoof)) return null;
+        return tag.Fit(camera, screen) is { } rect ? (rect, star || Selected && !bottom ? 0 : d) : null;
     }
+    /// <summary>Moves the name up on the picture by this much, so that it does not cover another one.</summary>
+    public void LiftName(bool bottom, float pixels) => (bottom ? _low : _tag)?.LiftTo(pixels);
 
     /// <summary>Where a speech bubble should point: just above the name.</summary>
-    public Vector3 SpeechAnchor => _tag.GlobalPosition + Vector3.Up * 0.24f;
+    public Vector3 SpeechAnchor => _tag.GlobalPosition + _tag.Lifted + Vector3.Up * 0.24f;
     public bool BottomNameShown { get => _low?.Shown == true; set { if (_low != null) _low.Shown = value; } }
     public bool NameplateShown { get => _tag.Shown; set => _tag.Shown = value; }
 

@@ -253,7 +253,7 @@ A request with `Hold` is remembered by `BehaviorController`. Standing behaviors 
 
 ### Updates and reports
 
-`UpdateCheck` (core) asks GitHub for the latest release of the repository in `config/release.json`, 5 seconds after the start and then daily. It accepts only `OstrichFarm-Setup-VERSION.exe` from that repository with a stated size and SHA-256, downloads after a click, checks both, and never starts anything. `Main.Install` starts the installer after another click and closes the app. Versions with a dash are never offered, because GitHub leaves pre-releases out of "latest".
+`UpdateCheck` (core) asks GitHub for the latest release of the repository in `config/release.json`, 5 seconds after the start and then daily. It accepts only `OstrichFarm-Setup-VERSION.exe` from that repository with a stated size and SHA-256, downloads after a click, checks both, and never starts anything. `Main.Install` starts the installer after another click and closes the app. A test version such as 1.0.0-rc.2 is offered like any other, unless it is marked as a pre-release on GitHub, which leaves those out of "latest". Only higher numbers are offered, so numbers never go down.
 
 `Feedback` builds the link of the developer's form. Windows limits the length of links, so long reports are also copied. The app itself sends nothing.
 

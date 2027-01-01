@@ -8,7 +8,7 @@ namespace OstrichFarm.Tests;
 
 public class TwirlTests
 {
-    private readonly World _w = new(s => s.Events.FenceSeconds = 30); private readonly CelebrationDirector _d; private readonly List<double> _turns = new(); private bool _was; private double _landed = -1, _t; private float _most;
+    private readonly World _w = new(s => (s.Events.FenceSeconds, s.Events.FenceStay) = (30, false)); private readonly CelebrationDirector _d; private readonly List<double> _turns = new(); private bool _was; private double _landed = -1, _t; private float _most;
     public TwirlTests() { _d = new(_w.Bus, _w.Sim, _w.Settings); }
     private void Run(double s) { for (double t = 0; t < s; t += 1 / 30.0) { _t += 1 / 30.0; _w.Sim.Tick(1 / 30f); _d.Tick(); if (_d.OnStage is not { } id) continue; if (_landed < 0) _landed = _t; var b = _w.Sim.Get(id)!.Body; if (b.Twirling && !_was) _turns.Add(_t - _landed); _was = b.Twirling; _most = Math.Max(_most, b.Twirl); } }
     private void Up(string? text, bool invited) { _w.Chat("a"); Run(15); if (invited) _d.BringToFront(new("a", "a")); else _w.Bus.Post(new SubscriptionReceived("s", new("a", "a"), SubscriptionKind.New, 1, text, EventOrigin.Simulated)); while (_landed < 0) Run(0.1); }

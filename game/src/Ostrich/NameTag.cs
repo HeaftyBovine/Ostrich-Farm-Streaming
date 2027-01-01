@@ -108,13 +108,16 @@ public sealed partial class NameTag : Node3D
 
     private float _lift, _liftTo, _metre = 1; private Vector3 _up = Vector3.Up;
     /// <summary>Upwards on the picture, in pixels.</summary>
-    public void LiftTo(float pixels) { _liftTo = pixels / Math.Max(1, _metre); if (!Shown) _lift = _liftTo; }
+    public void LiftTo(float pixels) { _liftTo = pixels / Math.Max(1, _metre); if (!Shown && _lift != _liftTo) { _lift = _liftTo; Put(); } }
+    private void Put() => _name.Position = _caption.Position = _plate.Position = GlobalBasis.Inverse() * (_up * _lift);
+    /// <summary>For the acceptance test: where the name is drawn, above the place where it belongs.</summary>
+    public float DrawnAbove => _name.Position.Length();
     public Vector3 Lifted => _up * _lift;
     public override void _Process(double delta)
     {
         // Without depth, names are also seen through walls and trees. The plate has its own switch in the shared material.
         if (_name.NoDepthTest != _art.SeeThrough) _name.NoDepthTest = _caption.NoDepthTest = _art.SeeThrough; if (_lift == 0 && _liftTo == 0) return;
-        _lift = Mathf.Lerp(_lift, _liftTo, 1 - MathF.Exp(-(float)delta * 9)); if (Math.Abs(_lift - _liftTo) < 0.002f) _lift = _liftTo; var at = GlobalBasis.Inverse() * (_up * _lift); _name.Position = _caption.Position = _plate.Position = at;
+        _lift = Mathf.Lerp(_lift, _liftTo, 1 - MathF.Exp(-(float)delta * 9)); if (Math.Abs(_lift - _liftTo) < 0.002f) _lift = _liftTo; Put();
     }
 
     /// <summary>Name, plate and caption always appear and disappear together.</summary>

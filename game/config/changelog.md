@@ -1,5 +1,28 @@
 # Update log
 
+## 1.0.0-rc.4, 1 January 2027
+
+Still a test version on the way to 1.0. This version adds to your farm's database. Older versions cannot open it afterwards. A backup is made first.
+
+### New
+- Emotes are shown as pictures in speech bubbles. This works for Twitch's own emotes and those of channels.
+- "Ostriches say everything in chat" can be limited to messages written to you with an @.
+- Chat history on the fence: what somebody writes up there stacks up, so a conversation can be followed.
+- A chatter who writes several messages in a row has an ostrich that walks up to the fence, without jumping on it.
+- When a chatter mentions another with an @, their two ostriches get together.
+- Friendships: the more two chatters write to each other, the more often their ostriches look for each other's company. There are five levels. See Ostriches, Friends, and Events, Social.
+- Find Ostrich, at the lower left: type a few letters and choose a chatter who is in the farm.
+- Hold the mouse button on the selected ostrich to pick it up and carry it.
+- An ostrich you send to the fence stays until you click Free or until somebody else is waiting. Events, Fence has the old time limit.
+- The Free button glows while an ostrich is kept busy by something you told it to do.
+- Names can stay visible when something is in front of them. The switch is on the Dashboard, under Show names.
+
+### Changed
+- Ostriches no longer walk through each other. They walk around others, and an aggressive one sometimes shoves another aside.
+- Drive out of the farm, up the hills and onto the scenery behind it. Trees fall over. At the edge of the map the vehicle bounces back.
+- Top speed goes up to 540 km/h and bumps up to 5000%.
+- A parked vehicle takes no work at all.
+
 ## 1.0.0-rc.3, 31 December 2026
 
 ### Fixed

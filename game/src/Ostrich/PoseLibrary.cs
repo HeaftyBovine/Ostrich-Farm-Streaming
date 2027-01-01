@@ -197,6 +197,14 @@ public static class PoseLibrary
     }
 
     /// <summary>u: 0 to 1 through the jump. Crouch, leap with beating wings and tucked legs, soft landing.</summary>
+    /// <summary>Held up between two fingers: neck long, legs dangling and paddling, wings trying to help now and then.</summary>
+    public static void Held(Pose p, float t, float s, float hurry)
+    {
+        float k = 4.5f + 5 * hurry, a = Sin(t * k + s * 6), b = Sin(t * k + s * 6 + PI), flap = Smooth(Sin(t * 1.3f + s * 9) * 3 - 1.2f) + hurry; flap = Math.Min(1, flap);
+        p.Feet(Ch.FootLY, -.03f); p[Ch.FootLZ] += .20f * a; p[Ch.FootRZ] += .20f * b; p[Ch.FootLY] += .12f * Math.Max(0, a); p[Ch.FootRY] += .12f * Math.Max(0, b); p[Ch.FootLPitch] += .6f + .35f * a; p[Ch.FootRPitch] += .6f + .35f * b; p[Ch.ThighL] -= .15f * a; p[Ch.ThighR] -= .15f * b;
+        p[Ch.BodyPitch] += .22f; p[Ch.BodyRoll] += .05f * Sin(t * 2.1f); p.Wings(.35f + .7f * flap, .1f + flap * (.3f + .8f * Sin(t * 20))); p.Neck(-.22f, -.12f, -.05f, 0, .22f + .08f * Sin(t * 2.4f)); p[Ch.HeadYaw] += .5f * Sin(t * 1.7f + s); p[Ch.TailPitch] += .25f; p[Ch.Jaw] += .25f + .2f * Sin(t * 6) * hurry; if ((t * .4f + s * 5) % 1f < .04f) p[Ch.Lid] = 1;
+    }
+
     public static void Jump(Pose p, float u, float t)
     {
         float crouch = Smooth(u / .16f) * (1 - Smooth((u - .22f) / .08f)), air = Smooth((u - .24f) / .10f) * (1 - Smooth((u - .74f) / .10f)), land = Smooth((u - .80f) / .05f) * (1 - Smooth((u - .87f) / .13f));

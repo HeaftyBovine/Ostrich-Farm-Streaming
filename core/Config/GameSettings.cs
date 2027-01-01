@@ -25,6 +25,7 @@ public sealed class GameSettings
     public EventSettings Events { get; set; } = new();
     public RoofSettings Roof { get; set; } = new();
     public ChatSettings Chat { get; set; } = new();
+    public SocialSettings Social { get; set; } = new();
     public SessionSettings Session { get; set; } = new();
 
     public WorldSettings Worlds { get; set; } = new();
@@ -60,6 +61,8 @@ public sealed class GameSettings
         p.InactiveMinutes = F("population.inactiveMinutes", p.InactiveMinutes, 0, 1440);
         p.BedMinutes = F("population.bedMinutes", p.BedMinutes, 0, 1440);
         Roof.Seconds = F("roof.seconds", Roof.Seconds, 5, 7200); Roof.CameraSeconds = F("roof.cameraSeconds", Roof.CameraSeconds, 1, 60); Roof.Preset ??= "Barn yard";
+        Vehicle.TopSpeed = F("vehicle.topSpeed", Vehicle.TopSpeed, 1, 200); Vehicle.Bump = F("vehicle.bump", Vehicle.Bump, 0, 100);
+        Chat.HistoryLines = I("chat.historyLines", Chat.HistoryLines, 2, 10); Social.ChattyMessages = I("social.chattyMessages", Social.ChattyMessages, 2, 20); Social.ChattySeconds = F("social.chattySeconds", Social.ChattySeconds, 3, 300); Social.Seek = F("social.seek", Social.Seek, 0, 2);
         Chat.Seconds = F("chat.seconds", Chat.Seconds, 2, 600); Chat.MaxAtOnce = I("chat.maxAtOnce", Chat.MaxAtOnce, 1, 40); Chat.Length = I("chat.length", Chat.Length, 10, 500); Chat.TextSize = F("chat.textSize", Chat.TextSize, 0.4f, 2.5f);
         Session.CheckMinutes = I("session.checkMinutes", Session.CheckMinutes, 1, 10);
         // Up to 0.9.2 timeouts were ignored unless switched on, and nobody expected that.
@@ -103,7 +106,14 @@ public sealed class PopulationSettings { public int MaxActive { get; set; } = 50
 /// <summary>The show on top of the barn.</summary>
 public sealed class RoofSettings { public RoofStay Stay { get; set; } = RoofStay.UntilNext; public float Seconds { get; set; } = 120; public bool Camera { get; set; } = true; public string Preset { get; set; } = "Barn yard"; public float CameraSeconds { get; set; } = 6; }
 /// <summary>Chat messages as speech bubbles.</summary>
-public sealed class ChatSettings { public bool Background { get; set; } = true; public bool Fence { get; set; } = true; public ChatStay Stay { get; set; } = ChatStay.ForTime; public float Seconds { get; set; } = 8; public int MaxAtOnce { get; set; } = 8; public int Length { get; set; } = 120; public float TextSize { get; set; } = 0.8f; }
+public sealed class ChatSettings { public bool Background { get; set; } = true; public bool Fence { get; set; } = true; public ChatStay Stay { get; set; } = ChatStay.ForTime; public float Seconds { get; set; } = 8; public int MaxAtOnce { get; set; } = 8; public int Length { get; set; } = 120; public float TextSize { get; set; } = 0.8f;
+    /// <summary>Of those not on the fence, only messages that mention the signed-in account are shown.</summary>
+    public bool OnlyToMe { get; set; }
+    public bool Emotes { get; set; } = true;
+    /// <summary>Messages from the fence stay and stack up, the newest at the bottom.</summary>
+    public bool History { get; set; } public int HistoryLines { get; set; } = 4; }
+/// <summary>What ostriches do because their chatters talk.</summary>
+public sealed class SocialSettings { public bool Chatty { get; set; } = true; public int ChattyMessages { get; set; } = 3; public float ChattySeconds { get; set; } = 20; public bool Meet { get; set; } = true; public bool Bonds { get; set; } = true; /** <summary>Multiplies how often friends look for each other.</summary> */ public float Seek { get; set; } = 1; }
 /// <summary>One stream from start to end.</summary>
 public sealed class SessionSettings { public int CheckMinutes { get; set; } = 1; public bool CloseWhenOffline { get; set; } = true; }
 public sealed class PerformanceSettings { public float RenderScale { get; set; } = 1; public int ShadowQuality { get; set; } = 2; public int AntiAliasing { get; set; } = 1; public float GrassDensity { get; set; } = 1; public float AiUpdatesPerMinute { get; set; } = 300;
@@ -111,6 +121,8 @@ public sealed class PerformanceSettings { public float RenderScale { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public float? AiUpdatesPerSecond { get; set; }
     public int PathRequestsPerFrame { get; set; } = 4; public float FullAnimationDistance { get; set; } = 30; /** <summary>Keeps the history for the page Timing and load.</summary> */ public bool Measure { get; set; } = true; public float WeatherAmount { get; set; } = 1; }
 public sealed class NameplateSettings { public bool Visible { get; set; } = true; public int FontSize { get; set; } = 36; /** <summary>How deep into the farm names are shown: 0 only on the fence, 1 everybody, even in a crowd.</summary> */ public float Range { get; set; } = 0.9f;
+    /// <summary>Names disappear behind buildings and behind other names. Off: they are seen through everything, and move up instead.</summary>
+    public bool HideCovered { get; set; } = true;
     /// <summary>Metres, in settings saved before 1.0. Converted by Normalize.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public float? MaxDistance { get; set; }
     public bool ShowPlates { get; set; } = true; public bool ShowCaptions { get; set; } = true; public bool FirstTimePlates { get; set; } = true; /** <summary>Whoever arrives with a raid gets its plate.</summary> */ public bool RaidPlates { get; set; } = true; public bool KeepRaidPlates { get; set; } = true; public float RaidWindowMinutes { get; set; } = 10; }
@@ -122,7 +134,7 @@ public sealed class EventSettings
     /// <summary>The camera shows everybody who comes in, whatever else is going on.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool AlwaysShowArrivals { get => GateCamera && GateFor == GateGuests.Everybody && GateDuring == GateDuringShow.PauseShow && GatePause == 0; set { if (value) (GateCamera, GateFor, GateDuring, GatePause) = (true, GateGuests.Everybody, GateDuringShow.PauseShow, 0); else (GateFor, GateDuring) = (GateGuests.WithPlate, GateDuringShow.Skip); } }
     public EntrySound EntrySound { get; set; } public string EntryFile { get; set; } = "builtin:chime"; public float EntryVolume { get; set; } = 0.6f; public bool EntryOnlyPlates { get; set; }
-    public bool FenceShow { get; set; } = true; public bool FenceCamera { get; set; } = true; public string FencePreset { get; set; } = "Foreground"; public float FenceSeconds { get; set; } = 30;
+    public bool FenceShow { get; set; } = true; public bool FenceCamera { get; set; } = true; public string FencePreset { get; set; } = "Foreground"; /** <summary>Whoever the streamer sends up stays until they are freed or somebody else is waiting.</summary> */ public bool FenceStay { get; set; } = true; public float FenceSeconds { get; set; } = 30;
     public int MessageLength { get; set; } = 200; public float BubbleTextSize { get; set; } = 1; public string BlockedWords { get; set; } = ""; public float SpotlightFade { get; set; } = 0.55f;
     /// <summary>A turn to show the outfit whenever the ostrich on the fence has nothing to say.</summary>
     public bool Twirl { get; set; } = true; public float TwirlEvery { get; set; } = 6;

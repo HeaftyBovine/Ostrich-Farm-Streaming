@@ -91,7 +91,7 @@ public sealed partial class FlockView : Node3D
     /// <summary>Shows the nearest names and hides any that would overlap them, so a crowd stays readable. At the highest setting every name is shown, and those in the way move up.</summary>
     private void Declutter(Camera3D camera, bool bottom)
     {
-        _placed.Clear(); _candidates.Clear(); bool all = _settings.Current.Nameplates.Range >= 1; float reach = Reach(camera, bottom);
+        _placed.Clear(); _candidates.Clear(); bool all = _settings.Current.Nameplates.Range >= 1 || !_settings.Current.Nameplates.HideCovered; float reach = Reach(camera, bottom);
         void Show(OstrichView v, bool on) { if (bottom) v.BottomNameShown = on; else v.NameplateShown = on; if (!on) v.LiftName(bottom, 0); }
         var screen = camera.GetViewport().GetVisibleRect().Size; _art.Through(all);
         foreach (var v in _views.Values)
@@ -101,7 +101,7 @@ public sealed partial class FlockView : Node3D
         foreach (var (v, rect, _) in _candidates)
         {
             var at = rect; bool free = Free(at); if (all) { for (int i = 0; i < 40 && !free; i++) { float top = at.Position.Y; foreach (var r in _placed) if (r.Intersects(at)) top = Math.Min(top, r.Position.Y - rect.Size.Y - 1); if (top < 0) break; at.Position = new Vector2(at.Position.X, top); free = Free(at); } if (!free) at = rect; v.LiftName(bottom, rect.Position.Y - at.Position.Y); } else v.LiftName(bottom, 0);
-            Show(v, free || all); if (free || all) _placed.Add(at);
+            if (!all) v.LiftName(bottom, 0); Show(v, free || all); if (free || all) _placed.Add(at);
         }
     }
     private bool Free(Rect2 a) { foreach (var r in _placed) if (r.Intersects(a)) return false; return true; }

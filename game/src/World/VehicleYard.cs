@@ -16,7 +16,7 @@ public sealed partial class VehicleYard : Node3D
     private FarmScene _scene = null!; private AssetLibrary _assets = null!; private SettingsService _settings = null!; private FarmSimulation _sim = null!; private CelebrationDirector _shows = null!;
     private MeshInstance3D _vehicle = null!; private readonly Node3D _wheels = new() { Name = "Wheels" }; private readonly List<(Node3D Hub, MeshInstance3D Mesh, WheelConfig Wheel)> _hubs = new();
     private readonly TireMarks _marks = new(); private readonly Dictionary<string, Transform3D> _home = new(); private readonly CpuParticles3D _splinters = new();
-    private readonly Dictionary<string, (MultiMeshInstance3D Node, int Index, Transform3D Home)> _loose = new(); private bool _navChanged; private float _squash;
+    private readonly Dictionary<string, (MultiMeshInstance3D Node, int Index, Transform3D Home)> _loose = new(); private bool _navChanged; private int _still; private float _squash; private Vector3 _up = Vector3.Up;
 
     public Yard Yard { get; private set; } = null!;
     public bool Selected { get; private set; }
@@ -52,17 +52,22 @@ public sealed partial class VehicleYard : Node3D
     /// <summary>Everything back to where it was, marks wiped away.</summary>
     public void Restore()
     {
-        Yard.Reset(); Apply(); _marks.Clear(); LooseRocks();
+        _still = 0;         Yard.Reset(); Apply(); _marks.Clear(); LooseRocks();
         if (_navChanged) { _navChanged = false; foreach (var p in _scene.Config.AllProps()) if (p.Y < 0.5f && _home.ContainsKey(p.Id) || p.Id == VehicleId) _scene.Navigation.SetObstacle(p.Id, p.Id == VehicleId ? Home() : _home[p.Id], _assets.Type(p.Type)); _scene.Navigation.Rebake(); }
     }
     private Transform3D Home() => new(new Basis(Vector3.Up, Yard.HomeYaw), Yard.HomePosition.ToGodot());
 
-    private void NewWorld() { Yard.Ride = _scene.World.Ride; SplitWheels(); Restore(); }
+    private void NewWorld() { Yard.Ride = _scene.World.Ride; Yard.Bounds = _scene.DriveArea; Yard.Ground = _scene.Surface; SplitWheels(); Restore(); }
 
-    /// <summary>Stones and graves scattered in the reachable part of the map.</summary>
+    /// <summary>Stones, graves and trees scattered in the reachable part of the map. Trees fall over.</summary>
     private void LooseRocks()
     {
-        _loose.Clear(); var b = _scene.Config.World;
+        _loose.Clear(); var b = _scene.DriveArea;
+        foreach (var (node, config) in _scene.Scattered) if (config.Type.StartsWith("tree") && node.Multimesh is { } wood) for (int i = 0; i < wood.InstanceCount; i++)
+        {
+            var t = wood.GetInstanceTransform(i); var at = t.Origin; if (at.X < b[0] || at.X > b[2] || at.Z < b[1] || at.Z > b[3]) continue; string id = $"loose.{node.GetInstanceId()}.{i}"; float k = t.Basis.X.Length();
+            var o = new YardObject { Id = id, Type = "tree", Kind = YardKind.Topple, Home = at.ToNumerics(), Radius = 0.35f * k, Height = 4 * k }; Yard.Repair(o); o.Moved = false; Yard.Objects.Add(o); _loose[id] = (node, i, t);
+        }
         foreach (var (node, config) in _scene.Scattered) if (config.Type == "rock" && node.Multimesh is { } mm) for (int i = 0; i < mm.InstanceCount; i++)
         {
             var t = mm.GetInstanceTransform(i); var at = t.Origin; if (at.X < b[0] || at.X > b[2] || at.Z < b[1] || at.Z > b[3]) continue; string id = $"loose.{node.GetInstanceId()}.{i}"; float k = t.Basis.X.Length();
@@ -94,8 +99,9 @@ public sealed partial class VehicleYard : Node3D
     {
         var s = _settings.Current.Vehicle; Yard.TopSpeed = s.TopSpeed; Yard.BumpStrength = s.Bump;
         // A show cannot start on a broken section, so that one puts itself back together.
-        if (_shows.AnyRunning) foreach (var o in Yard.Objects) if (o.Down && UnderPerch(o)) Yard.Repair(o);
-        Yard.Tick(dt); Apply(); _squash = Mathf.Lerp(_squash, Yard.Jolt, Math.Min(1, dt * 14)); if (s.TireMarks) _marks.Roll(Yard); else _marks.Clear();
+        if (_shows.AnyRunning) foreach (var o in Yard.Objects) if (o.Down && UnderPerch(o)) { Yard.Repair(o); _still = 0; }
+        // A parked vehicle costs nothing: once everything has come to rest, nothing is worked out or moved.
+        Yard.Tick(dt); if (!Yard.Asleep) _still = 0; else if (_still > 40) return; else _still++; Apply(); _squash = Mathf.Lerp(_squash, Yard.Jolt, Math.Min(1, dt * 14)); if (s.TireMarks) _marks.Roll(Yard, _scene.Surface); else _marks.Clear();
     }
 
     private void Apply()
@@ -107,7 +113,9 @@ public sealed partial class VehicleYard : Node3D
         }
         // Leans out of the corner, nods when it hits something.
         var lean = new Basis(Vector3.Forward, Math.Clamp(Yard.SteerAngle * Yard.Speed * 0.025f, -0.1f, 0.1f)) * new Basis(Vector3.Right, -_squash * 0.05f); float k = 1 + _squash * 0.04f;
-        _vehicle.Transform = new Transform3D(new Basis(Vector3.Up, Yard.Yaw) * lean * Basis.FromScale(new Vector3(k, 2 - k, 1 / k)), VehiclePosition + Vector3.Up * _squash * 0.06f);
+        // Follows the slope of the hills, and keeps its attitude in the air.
+        float g(float dx, float dz) => _scene.Surface(Yard.Position.X + dx, Yard.Position.Z + dz); var up = Yard.Flying ? _up : new Vector3(g(-1, 0) - g(1, 0), 2, g(0, -1) - g(0, 1)).Normalized(); if (up.Y < 0.5f) up = _up; _up = Yard.Moved ? _up.Lerp(up, 0.2f).Normalized() : Vector3.Up; var tilt = _up.Y > 0.99999f ? Basis.Identity : new Basis(new Quaternion(Vector3.Up, _up));
+        _vehicle.Transform = new Transform3D(tilt * new Basis(Vector3.Up, Yard.Yaw) * lean * Basis.FromScale(new Vector3(k, 2 - k, 1 / k)), VehiclePosition + Vector3.Up * _squash * 0.06f);
         foreach (var (hub, mesh, w) in _hubs) { hub.Rotation = new Vector3(0, w.Steers ? Yard.SteerAngle : 0, 0); mesh.Rotation = new Vector3(Yard.Rolled / Math.Max(0.1f, w.Radius), 0, 0); }
     }
 
@@ -151,24 +159,24 @@ public sealed partial class TireMarks : MultiMeshInstance3D
     public TireMarks()
     {
         Name = "TireMarks"; CastShadow = ShadowCastingSetting.Off; var quad = new PlaneMesh { Size = Vector2.One, Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/marks.gdshader"), RenderPriority = -8 } };
-        Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = quad, InstanceCount = Max, VisibleInstanceCount = 0 }; CustomAabb = new Aabb(new Vector3(-60, -1, -60), new Vector3(120, 3, 120));
+        Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = quad, InstanceCount = Max, VisibleInstanceCount = 0 }; CustomAabb = new Aabb(new Vector3(-110, -15, -130), new Vector3(220, 70, 220));
     }
     public int Count => _used;
     public void Clear() { if (_used == 0 && _last.Count == 0) return; _next = _used = 0; _last.Clear(); Multimesh.VisibleInstanceCount = 0; }
 
-    public void Roll(Yard y)
+    public void Roll(Yard y, Func<float, float, float> ground)
     {
-        if (!y.Moved || Math.Abs(y.Speed) + Math.Abs(y.Slip) < 0.02f) return; var turn = new Basis(Vector3.Up, y.Yaw); var c = new Color(y.Ride.Mark); int tread = y.Ride.Tread switch { "bars" => 0, "blocks" => 1, "line" => 2, "track" => 3, "glow" => 4, _ => 5 };
+        if (y.Flying) { _last.Clear(); return; } if (!y.Moved || Math.Abs(y.Speed) + Math.Abs(y.Slip) < 0.02f) return; var turn = new Basis(Vector3.Up, y.Yaw); var c = new Color(y.Ride.Mark); int tread = y.Ride.Tread switch { "bars" => 0, "blocks" => 1, "line" => 2, "track" => 3, "glow" => 4, _ => 5 };
         for (int i = 0; i < y.Ride.Wheels.Count; i++)
         {
-            var w = y.Ride.Wheels[i]; var at = y.Position.ToGodot() + turn * new Vector3(w.X, 0, w.Z); if (!_last.TryGetValue(i, out var was) || was.At.DistanceTo(at) > 2) { _last[i] = (at, 0); continue; }
+            var w = y.Ride.Wheels[i]; var at = y.Position.ToGodot() + turn * new Vector3(w.X, 0, w.Z); at.Y = ground(at.X, at.Z); if (!_last.TryGetValue(i, out var was) || was.At.DistanceTo(at) > 14) { _last[i] = (at, 0); continue; }
             float dist = was.At.DistanceTo(at); int n = 0;
-            while (dist >= Piece && n++ < 12)
+            while (dist >= Piece && n++ < 56)
             {
-                var dir = (at - was.At) / dist; var to = was.At + dir * Piece; var mid = (was.At + to) / 2; mid.Y = 0.022f + _next % 7 * 0.0006f;
+                var dir = (at - was.At) / dist; var to = was.At + dir * Piece; var mid = (was.At + to) / 2; mid.Y = ground(mid.X, mid.Z) + 0.022f + _next % 7 * 0.0006f;
                 // The mark is as wide as the wheel looks from its direction of travel: sideways slides leave broad ones.
-                var axle = turn * Vector3.Right; if (w.Steers) axle = axle.Rotated(Vector3.Up, y.SteerAngle); var side = dir.Cross(Vector3.Up); float across = Math.Abs(axle.Dot(dir)), wide = Mathf.Lerp(w.Width, Math.Max(w.Width, w.Radius * 0.9f), across);
-                Multimesh.SetInstanceTransform(_next, new Transform3D(new Basis(side * wide, Vector3.Up, -dir * Piece * 1.04f), mid)); Multimesh.SetInstanceColor(_next, c); Multimesh.SetInstanceCustomData(_next, new Color(tread, Math.Min(0.8f, 0.42f + Math.Abs(y.Slip) * 0.16f), was.Along % 100, wide));
+                var axle = turn * Vector3.Right; if (w.Steers) axle = axle.Rotated(Vector3.Up, y.SteerAngle); var side = dir.Cross(Vector3.Up).Normalized(); var top = side.Cross(dir); float across = Math.Abs(axle.Dot(dir)), wide = Mathf.Lerp(w.Width, Math.Max(w.Width, w.Radius * 0.9f), across);
+                Multimesh.SetInstanceTransform(_next, new Transform3D(new Basis(side * wide, top, -dir * Piece * 1.04f), mid)); Multimesh.SetInstanceColor(_next, c); Multimesh.SetInstanceCustomData(_next, new Color(tread, Math.Min(0.8f, 0.42f + Math.Abs(y.Slip) * 0.16f), was.Along % 100, wide));
                 _next = (_next + 1) % Max; _used = Math.Min(Max, _used + 1); was = (to, was.Along + Piece); dist = to.DistanceTo(at);
             }
             _last[i] = was;

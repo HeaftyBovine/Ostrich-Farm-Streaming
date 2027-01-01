@@ -55,7 +55,7 @@ public sealed class Abductions
                 if (!bird.Abducted) _over = new Vector3(bird.Body.Position.X, HoverHeight, bird.Body.Position.Z);
                 float a = Math.Clamp(_t / ArriveSeconds, 0, 1); a = 1 - (1 - a) * (1 - a) * (1 - a); Ship = Vector3.Lerp(_from, _over, a) + new Vector3(0, MathF.Sin(_t * 3) * 0.15f, 0); Beam = 0;
                 if (_t < ArriveSeconds || bird.Body.Hopping) break; // still jumping down from the fence or the barn
-                bird.Behavior.Clear(bird.Body, _sim); bird.Abducted = true; _lift = bird.Body.Position; _yaw = bird.Body.Yaw; Now = Step.Beaming; _t = 0;
+                _sim.PutDown(bird.Id); bird.Behavior.Clear(bird.Body, _sim); bird.Abducted = true; _lift = bird.Body.Position; _yaw = bird.Body.Yaw; Now = Step.Beaming; _t = 0;
                 _bus.Publish(new OstrichAbducted(bird.Id, bird.Profile.DisplayName)); break;
             case Step.Beaming:
                 if (bird == null) { Go(); break; }

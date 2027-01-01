@@ -7,7 +7,7 @@ namespace OstrichFarm.Core.Behavior;
 /// <summary>Lower value wins. Mirrors the order in section 9 of the specification.</summary>
 public enum BehaviorPriority { Administrative = 1, NavigationRecovery, MajorEvent, MiniGame, ViewerCommand, Lurking, Environmental, Needs, Social, Idle }
 
-public enum TargetKind { None, Wander, Poi, Neighbor, NeighborDynamic, AwayFromTarget, Presentation, Entry, Exit, Perch, Bed, Roof }
+public enum TargetKind { None, Wander, Poi, Neighbor, NeighborDynamic, AwayFromTarget, Presentation, Entry, Exit, Perch, Bed, Roof, Front }
 public enum Gait { Walk, Run, Sprint }
 public enum LookKind { None, Target, Camera }
 
@@ -69,6 +69,10 @@ public interface IWorldQuery
     Vector3 EntryPoint { get; }
     Vector3 ExitPoint { get; }
     Vector3 PresentationPoint(string agentId);
+    /// <summary>Right behind the front fence, at the near side for whoever asks.</summary>
+    Vector3 FrontPoint(Vector3 from, Rng rng);
+    /// <summary>Somebody this ostrich likes to be with and wants to see right now.</summary>
+    bool TryCompany(string agentId, Rng rng, out string friendId);
     bool TryWanderPoint(Vector3 from, float min, float max, Rng rng, out Vector3 point);
     bool TryReserveSpot(string type, string agentId, Vector3 near, out Vector3 spot, out Vector3 lookAt);
     void ReleaseSpot(string agentId);

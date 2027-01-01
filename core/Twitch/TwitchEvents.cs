@@ -2,6 +2,7 @@ using System.Text.Json;
 using OstrichFarm.Core.Config;
 using OstrichFarm.Core.Events;
 using OstrichFarm.Core.Model;
+using OstrichFarm.Core.Simulation;
 
 namespace OstrichFarm.Core.Twitch;
 
@@ -22,6 +23,13 @@ public static class TwitchEvents
         return r;
     }
 
+    /// <summary>Twitch sends every message in pieces, so nothing has to be guessed from the text.</summary>
+    private static List<ChatPart>? Parts(JsonElement message)
+    {
+        if (O(message, "fragments") is not { ValueKind: JsonValueKind.Array } f) return null;
+        return f.EnumerateArray().Select(x => S(x, "type") switch { "emote" => new ChatPart(S(x, "text")) { Emote = S(O(x, "emote"), "id") }, "mention" => new ChatPart(S(x, "text")) { UserId = S(O(x, "mention"), "user_id"), Login = S(O(x, "mention"), "user_login") }, _ => new ChatPart(S(x, "text")) }).ToList();
+    }
+
     /// <param name="id">The id of the EventSub message, used when the event has none of its own.</param>
     public static IEnumerable<IGameEvent> Translate(string type, string id, JsonElement e, TwitchSettings settings, RewardBook rewards)
     {
@@ -33,7 +41,7 @@ public static class TwitchEvents
                 string source = S(e, "source_broadcaster_user_id"); if (source != "" && source != S(e, "broadcaster_user_id") && !settings.SharedChat) yield break;
                 if (settings.IgnoredChatters.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(S(e, "chatter_user_login"), StringComparer.OrdinalIgnoreCase)) yield break;
                 var v = Who(e, "chatter_"); if (v.UserId == "") yield break;
-                yield return new ViewerChatted(S(e, "message_id") is { Length: > 0 } m ? m : id, v, S(O(e, "message"), "text"), EventOrigin.Twitch) { Roles = Roles(O(e, "badges")) };
+                yield return new ViewerChatted(S(e, "message_id") is { Length: > 0 } m ? m : id, v, S(O(e, "message"), "text"), EventOrigin.Twitch) { Roles = Roles(O(e, "badges")), Parts = Parts(O(e, "message")) };
                 if (I(O(e, "cheer"), "bits") is > 0 and var bits) yield return new CheerReceived(id, v, bits, S(O(e, "message"), "text"), EventOrigin.Twitch);
                 break;
             }
@@ -46,7 +54,7 @@ public static class TwitchEvents
                     if (notice == "community_sub_gift" || notice == "sub_gift" && S(about, "community_gift_id") == "") yield return new AnonymousGift(id, Math.Max(1, I(about, "total")), tier, S(about, "recipient_user_name"), EventOrigin.Twitch); yield break;
                 }
                 var v = Who(e, "chatter_"); if (v.UserId == "") yield break; string text = S(O(e, "message"), "text"), key = S(e, "message_id") is { Length: > 0 } m ? m : id; string kind = S(e, "notice_type");
-                SubscriptionReceived Sub(SubscriptionKind k, int n) => new(key, v, k, n, text, EventOrigin.Twitch) { Tier = tier, Prime = B(about, "is_prime"), Streak = I(about, "streak_months"), TotalGifts = I(about, "cumulative_total"), Recipient = notice == "sub_gift" ? S(about, "recipient_user_name") : "" };
+                SubscriptionReceived Sub(SubscriptionKind k, int n) => new(key, v, k, n, text, EventOrigin.Twitch) { Tier = tier, Prime = B(about, "is_prime"), Streak = I(about, "streak_months"), TotalGifts = I(about, "cumulative_total"), Parts = Parts(O(e, "message")), Recipient = notice == "sub_gift" ? S(about, "recipient_user_name") : "" };
                 switch (kind)
                 {
                     case "sub": yield return Sub(SubscriptionKind.New, 1); break;

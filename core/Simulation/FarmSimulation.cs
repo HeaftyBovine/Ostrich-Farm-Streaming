@@ -28,6 +28,8 @@ public sealed class Ostrich
     public bool InBed => Behavior.Current?.Definition.Id == FarmSimulation.Bed || Behavior.SuspendedId == FarmSimulation.Bed;
     /// <summary>In the hands of the UFO: it no longer thinks or walks.</summary>
     public bool Abducted { get; set; }
+    /// <summary>In the streamer's hand.</summary>
+    public bool Carried { get; internal set; }
     internal int Setbacks { get; set; }
     internal Vector3 SetbackAt { get; set; }
     internal int LeaveAttempts { get; set; }
@@ -189,7 +191,7 @@ public sealed class FarmSimulation : IWorldQuery
     public void SendHome(string viewerId, string reason)
     {
         if (Get(viewerId) is not { Leaving: false, Abducted: false } o) return;
-        o.Leaving = true; o.LeaveAttempts = 0; o.Behavior.Clear(o.Body, this);
+        PutDown(viewerId); o.Leaving = true; o.LeaveAttempts = 0; o.Behavior.Clear(o.Body, this);
         o.Behavior.Request(new BehaviorRequest("leave", BehaviorPriority.Administrative, reason), o.Body, this);
         _bus.Publish(new OstrichLeft(o.Id, o.Profile.DisplayName, reason));
     }
@@ -209,7 +211,7 @@ public sealed class FarmSimulation : IWorldQuery
     public bool PutToBed(string viewerId, string reason)
     {
         if (Get(viewerId) is not { Leaving: false, Abducted: false } o) return false;
-        if (o.InBed) return true;
+        if (o.Carried) return false; if (o.InBed) return true;
         // Being told to lie down replaces what it was told before.
         if (o.Behavior.HeldId != null && o.Behavior.Current is { Priority: >= BehaviorPriority.ViewerCommand } or null) o.Behavior.Clear(o.Body, this);
         return o.Behavior.HeldId == null && o.Behavior.Request(new BehaviorRequest(Bed, BehaviorPriority.Lurking, reason), o.Body, this);
@@ -220,7 +222,7 @@ public sealed class FarmSimulation : IWorldQuery
 
     public void Remove(string viewerId)
     {
-        if (!_byId.Remove(viewerId, out var o)) return;
+        if (!_byId.Remove(viewerId, out var o)) return; _shoved.Remove(viewerId);
         _list.Remove(o); ReleaseSpot(viewerId);
         o.Profile.LastSeen = _clock(); _store.MarkDirty(o.Profile);
         _bus.Publish(new OstrichRemoved(viewerId));
@@ -237,7 +239,20 @@ public sealed class FarmSimulation : IWorldQuery
         }
     }
 
-    public bool RequestBehavior(string viewerId, BehaviorRequest r) => Get(viewerId) is { Abducted: false } o && o.Behavior.Request(r, o.Body, this);
+    /// <summary>Ostriches that are wanted for something else, such as a reward, while they stand on the fence without a time limit.</summary>
+    public HashSet<string> Awaited { get; } = new();
+    public bool RequestBehavior(string viewerId, BehaviorRequest r) => Get(viewerId) is { Abducted: false, Carried: false } o && o.Behavior.Request(r, o.Body, this);
+
+    // ---- Picked up by the streamer -----------------------------------------------------------------
+
+    /// <summary>Lifts an ostrich off the ground. It stops what it was doing. Something it was told to keep doing goes on once it is back down.</summary>
+    public bool PickUp(string viewerId)
+    {
+        if (Get(viewerId) is not { Leaving: false, Abducted: false, Carried: false } o) return false; o.Behavior.Forget(); o.Behavior.Interrupt(o.Body, this); o.Behavior.Forget(); o.Carried = true; o.Body.Carry(o.Body.Position, o.Body.Yaw); return true;
+    }
+    /// <summary>Anywhere over the walking area, at the given height.</summary>
+    public void CarryTo(string viewerId, Vector3 p) { if (Get(viewerId) is { Carried: true } o) { var e = _walkArea ?? _scene.Enclosure; o.Body.Carry(new Vector3(Math.Clamp(p.X, e[0], e[2]), Math.Max(0, p.Y), Math.Clamp(p.Z, e[1], e[3])), o.Body.Yaw); } }
+    public void PutDown(string viewerId) { if (Get(viewerId) is not { Carried: true } o) return; o.Carried = false; o.Body.Drop(_nav.ClosestPoint(o.Body.Position with { Y = 0 })); o.LastThink = Time; o.NextThink = Time + Locomotion.DropSeconds + 0.6; }
 
     // ---- Update --------------------------------------------------------------------------------
 
@@ -250,22 +265,23 @@ public sealed class FarmSimulation : IWorldQuery
         if (!_nav.IsReady) return;
 
         _grid.Clear();
-        foreach (var o in _list) _grid.Add(o.Body.Position, o);
+        foreach (var o in _list) if (!o.Carried) _grid.Add(o.Body.Position, o);
 
         for (int i = _list.Count - 1; i >= 0; i--)
         {
             var o = _list[i];
-            if (o.Abducted) continue;
+            if (o.Abducted || o.Carried) continue;
             if (Time >= o.NextThink) Think(o);
             if (i >= _list.Count || _list[i] != o) continue;
             if (o.Body.PathPending && !o.Body.Raised && _pathQueued.Add(o.Id)) _pathQueue.Enqueue(o);
-            float moved = o.Body.Step(dt, Separation(o), _nav);
+            float moved = o.Body.Step(dt, Separation(o), _nav, Around(o));
             var st = o.Profile.Stats;
             st.DistanceMeters += moved; st.ActiveSeconds += dt;
             if (o.Behavior.Current is { Phase: BehaviorPhase.Performing, Definition.Resting: true }) st.RestSeconds += dt;
             if (o.Body.Stuck) Recover(o);
         }
 
+        KeepApart();
         for (int n = _settings.Performance.PathRequestsPerFrame; n > 0 && _pathQueue.TryDequeue(out var o); )
         {
             _pathQueued.Remove(o.Id);
@@ -328,6 +344,62 @@ public sealed class FarmSimulation : IWorldQuery
         return m > 1 ? push / m : push;
     }
 
+    // ---- Nobody walks through anybody ----------------------------------------------------------------
+
+    /// <summary>How close two bodies can get, for two of normal size.</summary>
+    public const float BodyWidth = 0.95f; private const double ShovePause = 50;
+    private readonly Dictionary<string, double> _shoved = new();
+    private static float Room(Ostrich a, Ostrich b) => BodyWidth * (a.Profile.Appearance.BodyScale + b.Profile.Appearance.BodyScale) / 2;
+    /// <summary>Sleepers in the barn lie close together and the way to a bed leads between them, and nobody on the fence or in the air is in the way.</summary>
+    private static bool Solid(Ostrich o) => !o.InBed && !o.Carried && !o.Abducted && !o.Body.Raised;
+    /// <summary>A whole raid comes through the gate at once. Those on the way in or out let each other through, so that it never jams.</summary>
+    private static bool AtGate(Ostrich o) => o.Behavior.Current?.Definition.Id is "enter" or "leave";
+    private static bool Firm(Ostrich o) => o.Behavior.Current is { Phase: BehaviorPhase.Performing } c && (c.Definition.Resting || c.Definition.Target == TargetKind.Poi || c.Definition.Animation is "rest" or "sleep");
+
+    /// <summary>Looks ahead and bends the way around whoever is in it. Aggressive ones bother less, and now and then not at all.</summary>
+    private Vector3 Around(Ostrich o)
+    {
+        var dir = o.Body.Heading; if (dir == default || !Solid(o)) return default; float speed = o.Body.Speed, ahead = 1.6f + speed * 0.7f; _grid.Query(o.Body.Position, ahead, _near); var side = new Vector3(dir.Z, 0, -dir.X); float best = 0, turn = 0, goal = Vector3.Distance(o.Body.Position, o.Body.Destination);
+        foreach (var (pos, other) in _near)
+        {
+            if (other == o || !Solid(other) || AtGate(o) && AtGate(other) || Pushy(o, other)) continue; var d = pos - o.Body.Position; d.Y = 0; float along = Vector3.Dot(d, dir); if (along < -0.1f || along > goal + 0.3f) continue;
+            // Where the other one will be by the time they meet.
+            if (other.Body.Speed > 0.3f) { var v = new Vector3(MathF.Sin(other.Body.Yaw), 0, MathF.Cos(other.Body.Yaw)) * other.Body.Speed; float closing = speed - Vector3.Dot(v, dir); if (closing < 0.1f) continue; d += v * Math.Clamp(along / closing, 0, 1.5f); }
+            float across = Vector3.Dot(d, side), need = Room(o, other) + 0.3f; if (MathF.Abs(across) >= need) continue; float urgent = (1 - MathF.Abs(across) / need) * 0.6f + (1 - Math.Clamp(along / ahead, 0, 1)) * 0.9f; if (urgent <= best) continue; best = urgent;
+            // Everybody keeps to the same side when they meet head on, so that they do not dance in front of each other.
+            turn = MathF.Abs(across) < 0.08f ? 1 : -MathF.Sign(across);
+        }
+        return side * turn * best * (1.25f - 0.75f * o.Profile.Personality[Trait.Aggression]);
+    }
+
+    /// <summary>Bodies are solid: whoever touches is moved apart, and an aggressive one in a hurry shoves the other out of the way.</summary>
+    private void KeepApart()
+    {
+        _grid.Clear(); foreach (var o in _list) if (Solid(o)) _grid.Add(o.Body.Position, o);
+        foreach (var a in _list)
+        {
+            if (!Solid(a)) continue; _grid.Query(a.Body.Position, BodyWidth * 1.45f, _near); foreach (var (_, b) in _near)
+            {
+                if (a == b || string.CompareOrdinal(a.Id, b.Id) >= 0 || AtGate(a) && AtGate(b)) continue; var d = b.Body.Position - a.Body.Position; d.Y = 0; float len = d.Length(), gap = Room(a, b) - len; if (gap <= 0) continue; var n = len > 0.01f ? d / len : Vector3.UnitX;
+                if (Shove(a, b, n) || Shove(b, a, -n)) continue;
+                // Who stands and eats or rests stays put, and the one who is moving gives way.
+                float wa = Firm(a) ? 0.05f : a.Body.HasPath ? 0.6f : 1, wb = Firm(b) ? 0.05f : b.Body.HasPath ? 0.6f : 1, sum = wa + wb; gap = Math.Min(gap, 0.12f);
+                // Straight against each other they would only push. A little sideways gets both past.
+                var slip = new Vector3(n.Z, 0, -n.X) * gap * 0.5f; a.Body.Nudge(-n * gap * wa / sum - (a.Body.HasPath ? slip : default), _nav); b.Body.Nudge(n * gap * wb / sum + (b.Body.HasPath ? slip : default), _nav);
+            }
+        }
+    }
+    /// <summary>Rather pushes this one aside than walks around it. Not one that eats or rests, and everybody has a while of peace afterwards.</summary>
+    private bool Pushy(Ostrich by, Ostrich other)
+    {
+        float temper = by.Profile.Personality[Trait.Aggression]; bool Peace(string id) => _shoved.TryGetValue(id, out var last) && Time - last < ShovePause;
+        return temper >= 0.6f && by.Body.Speed >= 1 && temper > other.Profile.Personality[Trait.Aggression] + 0.1f && !other.Body.Dazed && !Firm(other) && other.Behavior.Current is not { Priority: <= BehaviorPriority.MajorEvent } && !Peace(by.Id) && !Peace(other.Id);
+    }
+    private bool Shove(Ostrich by, Ostrich other, Vector3 n)
+    {
+        if (!Pushy(by, other) || Vector3.Dot(by.Body.Heading, n) < 0.5f) return false; _shoved[other.Id] = _shoved[by.Id] = Time; var side = new Vector3(n.Z, 0, -n.X) * (other.Rng.Unit() < 0.5f ? -0.8f : 0.8f); other.Body.Knock((n + side) * (1.6f + by.Body.Speed * 0.5f)); _bus.Publish(new OstrichShoved(by.Id, by.Profile.DisplayName, other.Id, other.Profile.DisplayName)); return true;
+    }
+
     private void Recover(Ostrich o)
     {
         // Escalate gently: accept a near miss, try another route, do something else, and only then teleport.
@@ -367,6 +439,14 @@ public sealed class FarmSimulation : IWorldQuery
         var a = _scene.Presentation;
         return _nav.ClosestPoint(new Vector3(Math.Clamp(a.Position[0], _walkArea?[0] ?? -999, _walkArea?[2] ?? 999) + _rng.Range(-a.Radius, a.Radius), 0, a.Position[1] + _rng.Range(-a.Radius, a.Radius) * 0.4f));
     }
+
+    public Vector3 FrontPoint(Vector3 from, Rng rng)
+    {
+        var e = _walkArea ?? _scene.Enclosure; float middle = (e[0] + e[2]) / 2, half = (e[2] - e[0]) * 0.28f; return _nav.ClosestPoint(new Vector3(Math.Clamp(from.X + rng.Range(-1.5f, 1.5f), middle - half, middle + half), 0, e[3] - rng.Range(0.1f, 0.7f)));
+    }
+    /// <summary>Set by SocialLife.</summary>
+    public Func<string, Rng, string?> Company { get; set; } = (_, _) => null;
+    public bool TryCompany(string agentId, Rng rng, out string friendId) { friendId = Company(agentId, rng) ?? ""; return friendId != ""; }
 
     public bool TryWanderPoint(Vector3 from, float min, float max, Rng rng, out Vector3 point)
     {

@@ -13,6 +13,8 @@ public sealed record ViewerChatted(string MessageId, ViewerRef Viewer, string Te
 {
     /// <summary>From the chat badges on the message. Null when unknown.</summary>
     public ViewerRoles? Roles { get; init; }
+    /// <summary>The message in pieces, with its emotes and mentions. Null when only the text is known.</summary>
+    public IReadOnlyList<Simulation.ChatPart>? Parts { get; init; }
 }
 /// <summary>An incoming raid. Twitch reports the raider and a head count, not the names of the others.</summary>
 public sealed record RaidReceived(string RaidId, ViewerRef Raider, int Viewers, EventOrigin Origin) : IGameEvent;
@@ -26,6 +28,7 @@ public sealed record SubscriptionReceived(string EventId, ViewerRef Viewer, Subs
     public int Streak { get; init; }
     /// <summary>All gifts this viewer ever gave here, 0 when unknown. Recipient: for a single gift.</summary>
     public int TotalGifts { get; init; } public string Recipient { get; init; } = "";
+    public IReadOnlyList<Simulation.ChatPart>? Parts { get; init; }
 }
 /// <summary>Gifts from somebody who does not want to be named. There is no ostrich to celebrate.</summary>
 public sealed record AnonymousGift(string EventId, int Count, int Tier, string Recipient, EventOrigin Origin) : IGameEvent;
@@ -66,7 +69,7 @@ public sealed record OstrichAbducted(string ViewerId, string DisplayName) : IGam
 public sealed record RewardResolved(string RedemptionId, string RewardId, ViewerRef Viewer, bool Accepted, string? ItemId, string Message) : IGameEvent;
 /// <summary>A subscriber's ostrich sets off, reaches its stage, and is done.</summary>
 public sealed record CelebrationStarted(string EventId, string ViewerId) : IGameEvent;
-public sealed record CelebrationOnStage(string EventId, string ViewerId, string DisplayName, SubscriptionKind Kind, string Title, string Message) : IGameEvent;
+public sealed record CelebrationOnStage(string EventId, string ViewerId, string DisplayName, SubscriptionKind Kind, string Title, string Message) : IGameEvent { /** <summary>The message with its emotes.</summary> */ public Simulation.Said Said { get; init; } = Simulation.Said.Nothing; }
 public sealed record CelebrationEnded(string EventId, string ViewerId) : IGameEvent;
 /// <summary>An ostrich has reached the top of the barn.</summary>
 public sealed record RoofReached(string ViewerId, string DisplayName) : IGameEvent;
@@ -76,6 +79,10 @@ public sealed record WorldChanged(string WorldId, string Name, string Reason) : 
 public sealed record OstrichSpawned(string ViewerId, string DisplayName, bool IsNew) : IGameEvent;
 public sealed record OstrichLeft(string ViewerId, string DisplayName, string Reason) : IGameEvent;
 public sealed record OstrichRemoved(string ViewerId) : IGameEvent;
+/// <summary>An aggressive ostrich has pushed another one out of its way.</summary>
+public sealed record OstrichShoved(string By, string ByName, string Id, string Name) : IGameEvent;
+/// <summary>Two chatters have talked so much that they reached the next level.</summary>
+public sealed record FriendshipGrew(string A, string NameA, string B, string NameB, string Level) : IGameEvent;
 public sealed record SpawnDeferred(string ViewerId, string DisplayName, string Reason) : IGameEvent;
 public sealed record BehaviorChanged(string ViewerId, string DisplayName, string BehaviorId, BehaviorPriority Priority, string Reason) : IGameEvent;
 public sealed record NavigationRecovered(string ViewerId, string DisplayName, string Method) : IGameEvent;

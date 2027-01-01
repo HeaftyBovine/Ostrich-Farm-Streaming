@@ -146,7 +146,8 @@ public sealed partial class OstrichView : OstrichFigure
         if (_shownName != Bird.Profile.DisplayName || _plateVersion != Bird.Profile.Plates.Version) Label();
         Position = b.Position.ToGodot() + Vector3.Up * b.Bounce;
         // Bounced by the vehicle: a turn and a wobble, no harm done.
-        Rotation = new Vector3(-b.Slope * 0.95f, b.Yaw + b.Spin * 1.6f + b.Twirl, b.Spin * 0.45f);
+        Rotation = new Vector3(-b.Slope * 0.95f - b.Tumble, b.Yaw + b.Spin * 1.6f + b.Twirl, b.Spin * 0.45f);
+        if (Bird.Carried || _sway.LengthSquared() > 1e-5f) Swing(dt);
         // The bottom overlay has no barn, so nobody may float where it would be.
         OnRoof = b.Raised && Bird.Behavior.Current?.Roof != null; SeenBy = OnRoof ? 1u : Layers.Both;
 
@@ -155,15 +156,24 @@ public sealed partial class OstrichView : OstrichFigure
         var eye = Position + Vector3.Up * 1.4f;
         bool visible = camera.IsPositionInFrustum(eye) || camera.IsPositionInFrustum(Position) || camera.IsPositionInFrustum(eye + Vector3.Up * 1.4f);
         int every = !visible ? 12 : camera.GlobalPosition.DistanceTo(eye) > fullRateDistance ? 3 : 1;
-        if (b.Raised || b.Dazed || Bird.Abducted || _low != null && b.Position.Z > 1) every = 1;
+        if (b.Raised || b.Dazed || Bird.Abducted || Bird.Carried || _low != null && b.Position.Z > 1) every = 1;
         if (++_skip % every != 0) return;
         Animate(_pending); _pending = 0;
+    }
+
+    private Vector3 _sway, _swayBy, _was; private bool _hung; private const float Pinch = 1.75f;
+    /// <summary>Hangs from the back and swings behind the hand that carries it.</summary>
+    private void Swing(float dt)
+    {
+        dt = Math.Min(dt, 0.05f); var at = Position; var v = _hung && Bird.Carried && dt > 0 ? (at - _was) / dt : Vector3.Zero; _was = at; _hung = Bird.Carried; var goal = Bird.Carried ? new Vector3(-v.Z, 0, v.X).LimitLength(7) * -0.09f : Vector3.Zero;
+        _swayBy += ((goal - _sway) * 60 - _swayBy * 6) * dt; _sway += _swayBy * dt; if (!Bird.Carried && _sway.Length() < 0.01f && _swayBy.Length() < 0.05f) _sway = _swayBy = Vector3.Zero; if (_sway.Length() < 1e-4f) return;
+        var q = new Basis(_sway.Normalized(), _sway.Length()); var up = Vector3.Up * Pinch; Transform = new Transform3D(q * Basis, at + up - q * up);
     }
 
     private void Animate(float dt)
     {
         var body = Bird.Body; float v = body.Speed / Bird.Profile.Appearance.BodyScale;
-        string wanted = body.Hopping || body.Dazed || Bird.Abducted ? "jump" : body.Climbing ? "climb" : body.Twirling ? "twirl" : v > 0.25f ? "move" : Bird.Behavior.Animation;
+        string wanted = Bird.Carried ? "held" : body.Hopping || body.Dazed || Bird.Abducted ? "jump" : body.Climbing ? "climb" : body.Twirling ? "twirl" : v > 0.25f ? "move" : Bird.Behavior.Animation;
         if (wanted != _animation)
         {
             _from.CopyFrom(_shown); _blend = _animation == "" ? 1 : 0; _animation = wanted; _time = 0;
@@ -171,7 +181,7 @@ public sealed partial class OstrichView : OstrichFigure
         }
         _time += dt; _phase += v / PoseLibrary.Stride(v) * dt;
         _pose.Clear();
-        if (wanted == "jump") PoseLibrary.Jump(_pose, body.Hopping ? body.HopProgress : 0.45f + 0.12f * Mathf.Sin(_time * 14), _time); else if (wanted == "move") PoseLibrary.Move(_pose, _phase, v, _seed); else PoseLibrary.Evaluate(wanted, _pose, _time, _seed, _variant);
+        if (wanted == "held") PoseLibrary.Held(_pose, _time, _seed, Math.Min(1, _swayBy.Length() * .5f)); else if (wanted == "jump") PoseLibrary.Jump(_pose, body.Hopping ? body.HopProgress : 0.45f + 0.12f * Mathf.Sin(_time * 14), _time); else if (wanted == "move") PoseLibrary.Move(_pose, _phase, v, _seed); else PoseLibrary.Evaluate(wanted, _pose, _time, _seed, _variant);
         // Getting up and lying down take longer than changing a gesture.
         float seconds = Math.Abs(_from[Ch.BodyY] - _pose[Ch.BodyY]) > .4f ? .8f : BlendSeconds;
         if (_blend < 1) { _blend = Math.Min(1, _blend + dt / seconds); float k = _blend * _blend * (3 - 2 * _blend); _pose.BlendFrom(_from, k); }
@@ -195,6 +205,7 @@ public sealed partial class OstrichView : OstrichFigure
     /// <summary>Where a speech bubble should point: just above the name.</summary>
     public Vector3 SpeechAnchor => _tag.GlobalPosition + _tag.Lifted + Vector3.Up * 0.24f;
     public bool BottomNameShown { get => _low?.Shown == true; set { if (_low != null) _low.Shown = value; } }
+    public float NameDrawnAbove => _tag.DrawnAbove;
     public bool NameplateShown { get => _tag.Shown; set => _tag.Shown = value; }
 
     /// <summary>Distance along a ray to this ostrich, or null. Used for click selection in the preview.</summary>

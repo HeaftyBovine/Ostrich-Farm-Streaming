@@ -1,0 +1,12 @@
+{
+  // points: one for each message to the other (at most one in 8 seconds), two if it answers them.
+  // seek: how often an ostrich with a free choice goes to be with this friend. 0.25 is every fourth time.
+  // Measured over hours of farm life, two ostriches are within 4 m of each other for 12% of the time as strangers, and for 21, 27, 35, 39 and 49% at these levels.
+  "levels": [
+    { "id": "acquaintances", "name": "Acquaintances", "points": 5,   "seek": 0.03 },
+    { "id": "friends",       "name": "Friends",       "points": 20,  "seek": 0.07 },
+    { "id": "good_friends",  "name": "Good friends",  "points": 60,  "seek": 0.12 },
+    { "id": "best_friends",  "name": "Best friends",  "points": 150, "seek": 0.18 },
+    { "id": "inseparable",   "name": "Inseparable",   "points": 400, "seek": 0.25 }
+  ]
+}

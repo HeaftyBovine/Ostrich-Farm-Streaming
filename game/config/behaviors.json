@@ -26,6 +26,10 @@
     { "id": "visit",       "priority": "idle",   "weight": 0.25, "duration": [4, 8],  "target": "presentation", "look": "camera", "animation": "observe", "traits": { "courage": 1.0, "curiosity": 0.6, "sociability": 0.4 }, "effects": { "curiosity": -0.1 }, "cooldown": [90, 200] },
     { "id": "shelter",     "priority": "needs",  "weight": 0.1, "duration": [20, 50], "target": "poi", "poi": "shelter", "animation": "rest", "resting": true, "traits": { "courage": -0.8 }, "effects": { "fatigue": -0.02 }, "cooldown": [60, 150], "nightFactor": 12 },
     { "id": "kick",        "priority": "idle",   "weight": 0.25, "duration": [1.6, 1.6], "target": "poi", "poi": "kickable", "animation": "kick", "traits": { "destructiveness": 1.5, "aggression": 0.6 }, "cooldown": [40, 100] },
+    // Only through talking in chat, never chosen by hand. See SocialLife.
+    { "id": "chatty",      "priority": "environmental", "weight": 0, "duration": [14, 22], "target": "front", "gait": "run", "look": "camera", "animation": "observe" },
+    { "id": "meet",        "priority": "environmental", "weight": 0, "duration": [14, 20], "target": "neighborDynamic", "distance": [1.9, 99], "gait": "run", "animation": "socialize", "effects": { "loneliness": -0.05 } },
+    { "id": "with_friend", "priority": "social", "weight": 0, "duration": [8, 16], "target": "neighborDynamic", "distance": [2.0, 99], "animation": "socialize", "effects": { "loneliness": -0.05, "boredom": -0.02 } },
     { "id": "lurk",        "priority": "lurking", "weight": 0, "duration": [86400, 86400], "target": "bed", "animation": "sleep", "resumable": true, "resting": true },
     { "id": "fence_show",  "priority": "majorEvent", "weight": 0, "duration": [30, 30], "target": "perch", "gait": "run", "look": "camera", "animation": "perch" },
     { "id": "roof_show",   "priority": "viewerCommand", "weight": 0, "duration": [86400, 86400], "target": "roof", "gait": "run", "look": "camera", "animation": "perch" },

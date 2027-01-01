@@ -1,5 +1,29 @@
 # Progress report
 
+## Update: version 1.0.0-rc.4, 1 January 2027
+
+| Requested | Status |
+| --- | --- |
+| Ostriches say everything in chat, or only messages to the streamer | Implemented under Events, Bubbles. The limits that already existed still apply: 120 characters, 8 bubbles at once, 8 seconds, all three adjustable. Commands with ! are not shown |
+| Chatty ostriches come to the fence, without a menu entry | Implemented: three messages in 20 seconds, adjustable. Six at a time at most, so that a raid does not fill the fence |
+| An @ brings two ostriches together | Implemented |
+| Friendships that grow with talking | Implemented with five levels, kept in the database. Measured over hours of farm life, two ostriches are within 4 m of each other for 12% of the time as strangers and 49% at the highest level |
+| Emotes in speech bubbles | Implemented for Twitch and channel emotes. Partial: animated ones stand still, and emotes of browser extensions stay words, because Twitch sends them as plain text |
+| Chat history on the fence | Implemented. Above the head while there is room, otherwise beside the ostrich |
+| Find Ostrich with suggestions | Implemented at the lower left of the control window |
+| Sent to the fence without a timer | Implemented. Makes way when somebody else is waiting or when a reward needs the ostrich |
+| Pick up the selected ostrich | Implemented |
+| Free glows while something does not end by itself | Implemented on the Ostriches page and in the bar below the preview |
+| Names hidden behind something: on or off | Implemented on the Dashboard |
+| Ostriches do not run through each other | Implemented: paths bend around others, bodies are solid, aggressive ones shove. Exceptions: the crowd at the gate and the sleepers in the barn |
+| Larger range for the vehicle, hills, no falling off | Implemented. In the pirate world it stays on the island |
+| Silly speed and bump values | Implemented: 540 km/h and 5000% |
+| "Until the stream ends" is called "First Stays" | Renamed |
+
+Checks: 315 automated tests and 102 checks of the acceptance run pass. A parked vehicle needs 0.01 microseconds per picture.
+
+Not tried yet: real emote pictures from Twitch (the test computer cannot reach them, a stand-in was used), a real graphics card on Windows, OBS, a real Twitch channel.
+
 ## Update: version 1.0.0-rc.3, 31 December 2026
 
 The first crash on the streaming PC: version rc.2 closed at "Setting up the controls". Repeated here with the settings from that PC. The layout of the control window went round in circles when the saved height of the preview did not fit, until the engine's queue was full. It is now worked out from what the parts need, once per picture at most. The acceptance run tries twelve combinations of window size and saved layout. The log is written at once, because all logs of the crash were empty.

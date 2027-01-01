@@ -40,6 +40,7 @@ public sealed partial class DashboardPage : Page
         Toggle("Show plates", () => S.Settings.Current.Nameplates.ShowPlates, v => S.Settings.Change(s => s.Nameplates.ShowPlates = v)); Toggle("Show line under the name", () => S.Settings.Current.Nameplates.ShowCaptions, v => S.Settings.Change(s => s.Nameplates.ShowCaptions = v));
         Slider("Text size", 16, 80, 1, () => S.Settings.Current.Nameplates.FontSize, v => S.Settings.Change(s => s.Nameplates.FontSize = (int)v));
         Slider("Show names", 0, 100, 1, () => S.Settings.Current.Nameplates.Range * 100, v => S.Settings.Change(s => s.Nameplates.Range = (float)v / 100), "", "From only the ostrich on the fence, over the front of the farm, to every single one.", text: v => v <= 0 ? "On the fence" : v >= 100 ? "Everybody" : $"{v:0}%");
+        var cover = Add(new VBoxContainer()); var outside = BeginGroup(cover); Toggle("Hide names when something is in front", () => S.Settings.Current.Nameplates.HideCovered, v => S.Settings.Change(s => s.Nameplates.HideCovered = v), "On: a name disappears behind a building, and when another name is in front of it. Off: names are seen through everything, and move up when they would cover each other."); EndGroup(outside); OnRefresh(() => cover.Visible = S.Settings.Current.Nameplates.Range < 1);
         var far = Add(Ui.Note("")); OnRefresh(() => far.Text = S.Settings.Current.Nameplates.Range switch { <= 0 => "Only the ostrich on the fence has a name.", >= 1 => "Every name in the picture is shown, also through walls. Names that would cover each other move up.", _ => "The nearest ones. In a crowd, names that would cover another one are left out." });
         Toggle("Plate for first-time chatters", () => S.Settings.Current.Nameplates.FirstTimePlates, v => S.Settings.Change(s => s.Nameplates.FirstTimePlates = v)); Note("First time means first time in Ostrich Farm. On your first streams with it that is everyone, so you may want to switch this on later.");
         Section("Right now");
@@ -88,23 +89,54 @@ public sealed partial class OstrichesPage : Page
         void Name() => name.Text = Who is { } w ? w.DisplayName + (Bird == null ? "  (not in the farm)" : "") : "Choose a chatter";
         OnRefresh(Name); OnLive(Name);
         // Without a chatter only the general settings make sense.
-        Parts(_ => Who != null, ("Now", BuildNow), ("Look", BuildLook), ("Cosmetics", BuildCosmetics), ("Stats", BuildStats));
+        Parts(_ => Who != null, ("Now", BuildNow), ("Look", BuildLook), ("Cosmetics", BuildCosmetics), ("Stats", BuildStats), ("Friends", BuildFriends));
     }
 
     private void Choose(string id) { _id = id; S.Flock.Select(S.Simulation.Get(id) != null ? id : null); Refresh(); }
 
+    /// <summary>What you have told an ostrich to do that does not end by itself, or null.</summary>
+    public static string? KeptBy(Services s, string id)
+    {
+        if (s.Simulation.Get(id) is not { } b) return null; if (s.Celebrations.Shows.Any(x => x.Open && x.Event.Viewer.UserId == id)) return "on the fence";
+        if (b.Behavior.HeldId is { } h) return Pretty(h).ToLowerInvariant(); if (s.Roof.Holder == id && s.Settings.Current.Roof.Stay != RoofStay.ForTime) return "on the barn"; return b.InBed && b.Behavior.Current?.Reason == PutToBed ? "in bed" : null;
+    }
+    private const string PutToBed = "put to bed by you";
+    /// <summary>Ends whatever it was told to do, and lets it live its own life.</summary>
+    public static void Free(Services s, string id) { s.Roof.Drop(id); if (s.Simulation.Get(id) is { } b) b.Behavior.Clear(b.Body, s.Simulation); s.Celebrations.Drop(id); }
+
+    private void BuildFriends()
+    {
+        Section("Friends"); var box = Add(new VBoxContainer()); string sig = "?"; var none = Add(Ui.Note(""));
+        void Fill()
+        {
+            var all = _id == null ? [] : S.Social.Of(_id).Take(12).ToList(); string now = _id + string.Join('|', all.Select(r => r.A + r.B + r.Points)); if (now == sig) return; sig = now; foreach (var c in box.GetChildren()) { box.RemoveChild(c); c.QueueFree(); }
+            none.Text = all.Count == 0 ? "No friends yet. Chatters become friends by writing to each other with an @." : "Points grow each time they write to each other with an @. Answers count double. Friends look for each other's company, closer ones more often.";
+            foreach (var r in all)
+            {
+                string other = r.Other(_id!), name = S.Simulation.Get(other)?.Profile.DisplayName ?? S.Database.Find(other)?.DisplayName ?? "Somebody"; var level = S.Social.LevelOf(r.Points); var next = S.Social.After(r.Points);
+                var row = new HBoxContainer(); box.AddChild(row); var who = Ui.Button(name, () => { if (S.Simulation.Get(other) != null) S.Flock.Select(other); else { _id = other; Refresh(); } }, "Show this ostrich", null, "FlatButton"); who.Alignment = HorizontalAlignment.Left; who.ClipText = true; who.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(who);
+                var bar = new ProgressBar { MinValue = level?.Points ?? 0, MaxValue = next?.Points ?? r.Points, Value = r.Points, ShowPercentage = false, CustomMinimumSize = new Vector2(44, 8), SizeFlagsVertical = SizeFlags.ShrinkCenter, TooltipText = next == null ? $"{r.Points} points. This is the closest they can be." : $"{r.Points} points. {next.Name} at {next.Points}." }; row.AddChild(bar);
+                var l = Ui.Label(level?.Name ?? "Strangers", Ui.Dim, 14); l.CustomMinimumSize = new Vector2(96, 0); row.AddChild(l);
+                row.AddChild(Ui.Button("", () => { S.Social.Set(_id!, other, next?.Points ?? r.Points); Fill(); }, next == null ? "They are as close as can be" : $"Make them {next.Name}", "plus", "FlatButton")); row.AddChild(Ui.Button("", () => { S.Social.Set(_id!, other, 0); Fill(); }, "Forget this friendship", "close", "FlatButton"));
+            }
+        }
+        OnRefresh(Fill); OnLive(Fill); Buttons(("How often friends meet", () => Panel.OpenPage("Events").OpenPart(ShowsPage.SocialPart)));
+    }
+
     private void BuildNow()
     {
         Section("Behavior");
-        Value("Doing", () => Bird?.Behavior.Current is { } c ? $"{Pretty(c.Definition.Id)} ({c.Phase.ToString().ToLowerInvariant()})" : "Not in the farm");
+        Value("Doing", () => Bird?.Behavior.Current is { } c ? $"{Pretty(c.Definition.Id)} ({c.Phase.ToString().ToLowerInvariant()})" : Bird is { } x ? x.Carried ? "In your hand" : "Nothing" : "Not in the farm");
         Value("Reason", () => Bird?.Behavior.HeldId is { } h ? $"you chose: {Pretty(h)}" : Bird?.Behavior.Current?.Reason ?? "");
-        var pick = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill }; var ids = S.Behaviors.Behaviors.Where(b => b.Id is not ("enter" or "leave" or "fence_show" or "roof_show" or "lurk")).Select(b => b.Id).ToList(); foreach (var id in ids) pick.AddItem(Pretty(id));
+        var pick = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill }; var ids = S.Behaviors.Behaviors.Where(b => b.Id is not ("enter" or "leave" or "fence_show" or "roof_show" or "lurk" or "chatty" or "meet" or "with_friend")).Select(b => b.Id).ToList(); foreach (var id in ids) pick.AddItem(Pretty(id));
         var row = new HBoxContainer(); row.AddChild(pick);
         row.AddChild(Ui.Button("Do it", () => { if (Bird is { } b && !S.Simulation.RequestBehavior(b.Id, new BehaviorRequest(ids[pick.Selected], BehaviorPriority.Administrative, "administrator") { Hold = true })) GameLog.Warn("Control", $"{b.Profile.DisplayName} cannot do that right now."); })); Add(row);
-        Note("It keeps doing this until you click Free or it goes home for being inactive. A turn on the fence only interrupts it."); Buttons(("Free", () => With(b => b.Behavior.Clear(b.Body, S.Simulation))), ("Unstick", () => With(b => S.Simulation.Unstick(b.Id))));
-        Buttons(("Send to Fence", () => { if (Who is { } w) S.Celebrations.BringToFront(new Core.Events.ViewerRef(w.ViewerId, w.DisplayName)); }), ("Put to bed", () => With(b => { if (S.Roof.Holder == b.Id) S.Roof.Drop(b.Id); S.Lurk.PutToBed(b.Id, "put to bed by you"); })));
+        Note("It keeps doing this until you click Free or it goes home for being inactive. A turn on the fence only interrupts it.");
+        var loose = new HFlowContainer(); var free = Ui.Button("Free", () => { if (Bird is { } b) { Free(S, b.Id); Refresh(); } }, "Ends what you told it to do"); loose.AddChild(free); loose.AddChild(Ui.Button("Unstick", () => With(b => S.Simulation.Unstick(b.Id)))); Add(loose); var glow = Glow.On_(free); var kept = Add(Ui.Note(""));
+        void Kept() { string? k = Bird is { } b ? KeptBy(S, b.Id) : null; glow.On = k != null; kept.Visible = k != null; kept.Text = k != null ? $"Stays {(k.StartsWith("on ") || k.StartsWith("in ") ? k : $"busy ({k})")} until you click Free." : ""; } OnLive(Kept); OnRefresh(Kept);
+        Buttons(("Send to Fence", () => { if (Who is { } w) S.Celebrations.BringToFront(new Core.Events.ViewerRef(w.ViewerId, w.DisplayName)); }), ("Put to bed", () => With(b => { Free(S, b.Id); S.Lurk.PutToBed(b.Id, PutToBed); })));
         Buttons(("Climb the barn", () => { if (Who is { } w && S.Roof.Enqueue(new Core.Events.ViewerRef(w.ViewerId, w.DisplayName)) is { } no) GameLog.Warn("Control", $"{w.DisplayName}: {no}."); }), ("Send home", () => With(b => S.Simulation.SendHome(b.Id, "sent home by the administrator"))));
-        Note("Send to Fence puts this ostrich at the front of the line for the fence, even if it is not in the farm. Whoever is up there now finishes first. Put to bed does the same as !lurk: it lies down in the barn until its viewer writes again.");
+        Note("Send to Fence puts this ostrich at the front of the line for the fence, even if it is not in the farm. Somebody you sent there makes way at once; a subscriber finishes first. It stays until you click Free, until somebody else is waiting, or for the usual time if you choose so under Events, Fence. Put to bed does the same as !lurk: it lies down in the barn until its viewer writes again.");
         Section("Needs right now");
         foreach (var n in ValueSet<Need>.All) Slider(n.ToString(), 0, 100, 1, () => (Bird?.Needs[n] ?? 0) * 100, v => With(b => b.Needs[n] = (float)v / 100), "%", live: true);
         Note("Needs change by themselves all the time and only last while the ostrich is in the farm.");
@@ -277,7 +309,7 @@ public sealed partial class DeveloperPage : Page
         Buttons(("Add 1", () => S.Audience.AddViewers(1)), ("Add 10", () => S.Audience.AddViewers(10)), ("Add 50", () => S.Audience.AddViewers(50)));
         Slider("Random chat per minute", 0, 300, 5, () => S.Audience.ChatPerMinute, v => S.Audience.ChatPerMinute = (float)v);
         var id = _viewer = new LineEdit { PlaceholderText = "Viewer name", SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 25 }; var h = new HBoxContainer(); h.AddChild(id);
-        h.AddChild(Ui.Button("Send chat", () => { var n = id.Text.Trim(); if (n != "") S.Audience.SayAs(new Core.Events.ViewerRef("sim:named:" + n.ToLowerInvariant(), n), "hello!", _role.Selected switch { 1 => ViewerRoles.Vip, 2 => ViewerRoles.Moderator, 3 => ViewerRoles.Broadcaster, _ => ViewerRoles.None }); })); Add(h);
+        var words = new LineEdit { PlaceholderText = "Message (empty: hello!)", MaxLength = 500, TooltipText = "@Name writes to somebody. Kappa, LUL, PogChamp and HeyGuys are emotes." }; h.AddChild(Ui.Button("Send chat", () => { var n = id.Text.Trim(); if (n != "") S.Audience.SayAs(new Core.Events.ViewerRef("sim:named:" + n.ToLowerInvariant(), n), words.Text.Trim() == "" ? "hello!" : words.Text, _role.Selected switch { 1 => ViewerRoles.Vip, 2 => ViewerRoles.Moderator, 3 => ViewerRoles.Broadcaster, _ => ViewerRoles.None }); })); Add(h); Add(words);
         var role = new OptionButton(); foreach (var r in new[] { "Viewer", "VIP", "Moderator", "Broadcaster" }) role.AddItem(r); h.AddChild(role); h.MoveChild(role, 1); _role = role;
         Buttons(("Send everyone home", () => { foreach (var o in S.Simulation.Flock.ToList()) S.Simulation.SendHome(o.Id, "sent home by the administrator"); }));
         Section("Simulated raid"); var rh = Add(new HBoxContainer()); var raider = new LineEdit { PlaceholderText = "Raiding channel", SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 25 }; rh.AddChild(raider);

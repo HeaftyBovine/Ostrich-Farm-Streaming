@@ -10,7 +10,7 @@ namespace OstrichFarm.Tests;
 /// <summary>Who is shown at the gate, and what the fence does meanwhile.</summary>
 public class GateTests
 {
-    private static Farm Make(Action<EventSettings>? e = null) => new(s => { s.Nameplates.FirstTimePlates = false; s.Events.GateSeconds = 4; s.Events.FenceSeconds = 10; e?.Invoke(s.Events); });
+    private static Farm Make(Action<EventSettings>? e = null) => new(s => { s.Nameplates.FirstTimePlates = false; s.Events.GateSeconds = 4; s.Events.FenceSeconds = 10; s.Events.FenceStay = false; e?.Invoke(s.Events); });
     /// <summary>Puts a on the fence.</summary>
     private static void Up(Farm f) { f.Arrive("a"); f.Shows.BringToFront(new("a", "a")); f.Until(() => f.Shows.OnStage == "a", "up"); f.Run(1); }
 

@@ -93,7 +93,7 @@ public sealed partial class FarmScene : Node3D
         void Extra(MeshInstance3D n, string part, Vector3 at, float yaw) { n.Mesh = _models.Extra(w.Id, part); n.Visible = n.Mesh != null; n.Position = at; n.RotationDegrees = new Vector3(0, yaw, 0); }
         Extra(_arch, "arch", new Vector3(15, 0, 2), -90); var barn = Config.Props.First(p => p.Type == "barn"); Extra(_deco, "deco", new Vector3(barn.Pos[0], 0, barn.Pos[1]), 0);
         _groundOnly.Remove(_back); _groundOnly.Add(_back); Extra(_back, "back", new Vector3(0, Math.Max(0, Height(0, -64)) - 1.2f, -64), 0);
-        _ground.Mesh = GroundMesh(); for (int i = 0; i < 4; i++) _groundLook.SetShaderParameter(new[] { "grass_a", "grass_b", "dirt_a", "dirt_b" }[i], new Color(w.Ground[i]));
+        _ground.Mesh = GroundMesh(); _far = _back.Mesh is { } far ? new HeightMap(far, _back.Transform, 0.5f, true) : null; for (int i = 0; i < 4; i++) _groundLook.SetShaderParameter(new[] { "grass_a", "grass_b", "dirt_a", "dirt_b" }[i], new Color(w.Ground[i]));
         _grassLook.SetShaderParameter("base_color", new Color(w.Grass[0])); _grassLook.SetShaderParameter("tip_color", new Color(w.Grass[1]));
         _water.Visible = w.Water != null; if (w.Water != null) _water.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(w.Water), Roughness = 0.15f, MetallicSpecular = 0.5f }; _water.Position = new Vector3(0, -0.55f, -20);
         foreach (var (n, c) in _scatter) Scatter(n, c);
@@ -140,6 +140,21 @@ public sealed partial class FarmScene : Node3D
         return k * ((hills + 1.5f) * World.Hills + Math.Max(0, -z - 25) * 0.13f * World.Rise);
     }
 
+    private const int Cells = 100; private const float Wide = 220, Middle = -20;
+    /// <summary>Height of the land as it is drawn: the corners of each triangle joined by a flat surface.</summary>
+    private float Land(float x, float z)
+    {
+        var w = Config.World; if (x > w[0] && x < w[2] && z > w[1] && z < w[3]) return 0;
+        const float q = Wide / Cells; float u = (x + Wide / 2) / q, v = (z - Middle + Wide / 2) / q; int i = Math.Clamp((int)MathF.Floor(u), 0, Cells - 1), j = Math.Clamp((int)MathF.Floor(v), 0, Cells - 1); float a = Math.Clamp(u - i, 0, 1), b = Math.Clamp(v - j, 0, 1);
+        float H(int ii, int jj) => _land[jj * (Cells + 1) + ii];
+        return a + b <= 1 ? H(i, j) * (1 - a - b) + H(i + 1, j) * a + H(i, j + 1) * b : H(i + 1, j + 1) * (a + b - 1) + H(i, j + 1) * (1 - a) + H(i + 1, j) * (1 - b);
+    }
+    private readonly float[] _land = new float[(Cells + 1) * (Cells + 1)]; private HeightMap? _far;
+    /// <summary>What the vehicle drives on: the land, and the mountains and buildings in the distance.</summary>
+    public float Surface(float x, float z) { float y = Land(x, z); return _far?.On(x, z, y) ?? y; }
+    /// <summary>Where the vehicle may go: all over the hills, always well inside the land that exists. In a world surrounded by water, to the beach.</summary>
+    public float[] DriveArea { get { var w = Config.World; return World.Water != null ? [w[0] - 12, w[1] - 12, w[2] + 12, w[3] + 12] : [-98, -118, 98, 76]; } }
+
     private float PathDistance(float x, float z)
     {
         var p = new Vector2(x, z); float best = 1e9f;
@@ -154,13 +169,13 @@ public sealed partial class FarmScene : Node3D
 
     private ArrayMesh GroundMesh()
     {
-        const int n = 100; const float size = 220;
+        const int n = Cells; const float size = Wide;
         var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
         for (int j = 0; j <= n; j++)
             for (int i = 0; i <= n; i++)
             {
-                float x = (i / (float)n - 0.5f) * size, z = (j / (float)n - 0.5f) * size - 20;
-                st.AddVertex(new Vector3(x, Height(x, z), z));
+                float x = (i / (float)n - 0.5f) * size, z = (j / (float)n - 0.5f) * size + Middle;
+                float y = _land[j * (n + 1) + i] = Height(x, z); st.AddVertex(new Vector3(x, y, z));
             }
         for (int j = 0; j < n; j++)
             for (int i = 0; i < n; i++)

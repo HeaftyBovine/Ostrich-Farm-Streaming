@@ -97,5 +97,17 @@ public static class Migrations
             at            TEXT NOT NULL
         ) WITHOUT ROWID;
         """,
+        // 4 - Friendships. Without references, because somebody can be talked to who has never been on the farm.
+        """
+        CREATE TABLE relationships (
+            viewer_a      TEXT NOT NULL,
+            viewer_b      TEXT NOT NULL,
+            points        INTEGER NOT NULL,
+            at            TEXT NOT NULL,
+            PRIMARY KEY (viewer_a, viewer_b),
+            CHECK (viewer_a < viewer_b)
+        ) WITHOUT ROWID;
+        CREATE INDEX relationships_b ON relationships(viewer_b);
+        """,
     ];
 }

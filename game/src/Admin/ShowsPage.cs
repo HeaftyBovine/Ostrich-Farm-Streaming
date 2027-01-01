@@ -11,7 +11,7 @@ public sealed partial class ShowsPage : Page
 {
     public override string Title => "Events";
     private EventSettings E() => S.Settings.Current.Events;
-    protected override void Build() => Parts(_ => true, ("Fence", Fence), ("Barn", Barn), ("Bubbles", Bubbles), ("Arrivals", Arrivals), ("Bans", Bans));
+    protected override void Build() => Parts(_ => true, ("Fence", Fence), ("Barn", Barn), ("Bubbles", Bubbles), ("Arrivals", Arrivals), ("Bans", Bans), ("Social", Social));
 
     private void Preset(string label, Func<string> get, Action<EventSettings, string> set)
         {
@@ -25,6 +25,7 @@ public sealed partial class ShowsPage : Page
         Section("Subscriptions, resubs and gifts");
         Toggle("Jump on the fence", () => E().FenceShow, v => S.Settings.Change(s => s.Events.FenceShow = v));
         Number("Time on the fence", 3, 600, 1, () => E().FenceSeconds, v => S.Settings.Change(s => s.Events.FenceSeconds = (float)v), "s");
+        Toggle("When I send somebody: no time limit", () => E().FenceStay, v => S.Settings.Change(s => s.Events.FenceStay = v), "They stay until you click Free, or until somebody else is waiting for the fence. When off, the time above counts for them too."); Note("While somebody stays like this, arrivals at the gate are not shown unless you choose \"Pause and show them\" under Arrivals.");
         Toggle("Move the camera", () => E().FenceCamera, v => S.Settings.Change(s => s.Events.FenceCamera = v)); Preset("Camera preset", () => E().FencePreset, (e, v) => e.FencePreset = v);
         Slider("Fade everyone else", 0, 100, 5, () => E().SpotlightFade * 100, v => S.Settings.Change(s => s.Events.SpotlightFade = (float)v / 100), "%", "How far the other ostriches and their names fade while one stands on the fence. 0 leaves them as they are.");
         Toggle("Twirl with nothing to say", () => E().Twirl, v => S.Settings.Change(s => s.Events.Twirl = v), "A slow turn on the fence that shows the outfit from all sides."); Number("Pause between twirls", 3, 120, 1, () => E().TwirlEvery, v => S.Settings.Change(s => s.Events.TwirlEvery = (float)v), "s");
@@ -33,8 +34,8 @@ public sealed partial class ShowsPage : Page
     private RoofSettings R() => S.Settings.Current.Roof;
     private void Barn()
     {
-        Section("Climbing the barn"); Note("For the reward \"Climb the barn\". The ostrich climbs up the wall, and stays on top in every world."); Choice("How long it stays", ["Until somebody else climbs up", "For a certain time", "Until the stream ends"], () => (int)R().Stay, v => S.Settings.Change(s => s.Roof.Stay = (RoofStay)v));
-        var time = Add(new VBoxContainer()); var old = BeginGroup(time); Number("Time on the barn", 5, 7200, 5, () => R().Seconds, v => S.Settings.Change(s => s.Roof.Seconds = (float)v), "s"); EndGroup(old); var why = Add(Ui.Note("")); OnRefresh(() => { time.Visible = R().Stay == RoofStay.ForTime; why.Text = R().Stay switch { RoofStay.UntilNext => "The one on top comes down when the next one redeems the reward. All go home when the stream ends.", RoofStay.UntilEnd => "The first one keeps the place. Later redemptions are refunded.", _ => "Others wait in line for their turn." }; });
+        Section("Climbing the barn"); Note("For the reward \"Climb the barn\". The ostrich climbs up the wall, and stays on top in every world."); Choice("How long it stays", ["Until somebody else climbs up", "For a certain time", "First Stays"], () => (int)R().Stay, v => S.Settings.Change(s => s.Roof.Stay = (RoofStay)v));
+        var time = Add(new VBoxContainer()); var old = BeginGroup(time); Number("Time on the barn", 5, 7200, 5, () => R().Seconds, v => S.Settings.Change(s => s.Roof.Seconds = (float)v), "s"); EndGroup(old); var why = Add(Ui.Note("")); OnRefresh(() => { time.Visible = R().Stay == RoofStay.ForTime; why.Text = R().Stay switch { RoofStay.UntilNext => "The one on top comes down when the next one redeems the reward. All go home when the stream ends.", RoofStay.UntilEnd => "The first one keeps the place until the stream ends. Later redemptions are refunded.", _ => "Others wait in line for their turn." }; });
         Section("Camera"); Toggle("Show the climb", () => R().Camera, v => S.Settings.Change(s => s.Roof.Camera = v)); Preset("Camera preset", () => R().Preset, (_, v) => R().Preset = v); Number("Stay after reaching the top", 1, 60, 1, () => R().CameraSeconds, v => S.Settings.Change(s => s.Roof.CameraSeconds = (float)v), "s"); Note("Afterwards the camera returns to your own view. The camera looks up as far as needed to see the whole ostrich.");
         Section("Now"); Value("On the barn", () => S.Roof.Holder is { } h && S.Simulation.Get(h) is { } o ? o.Profile.DisplayName : "nobody"); Value("Waiting", () => $"{S.Roof.Line.Count}"); Buttons(("Bring them down", () => S.Roof.Reset()));
     }
@@ -42,8 +43,13 @@ public sealed partial class ShowsPage : Page
     private ChatSettings C() => S.Settings.Current.Chat;
     private void Bubbles()
     {
-        Section("Chat messages"); Toggle("In the background", () => C().Background, v => S.Settings.Change(s => s.Chat.Background = v), "Every ostrich says what its viewer writes."); Toggle("On the fence and the barn", () => C().Fence, v => S.Settings.Change(s => s.Chat.Fence = v), "While somebody is up there through Send to Fence or a reward, their chat messages appear too. A subscriber's own message is never replaced.");
+        Section("Chat messages"); Toggle("Ostriches say everything in chat", () => C().Background, v => S.Settings.Change(s => s.Chat.Background = v), "Every ostrich says what its chatter writes, wherever it is.");
+        var sub = Add(new MarginContainer()); sub.AddThemeConstantOverride("margin_left", 22); var inner = new VBoxContainer(); sub.AddChild(inner); var was = BeginGroup(inner); Toggle("Only messages to me", () => C().OnlyToMe, v => S.Settings.Change(s => s.Chat.OnlyToMe = v), "Only what is written to you with an @."); var me = Add(Ui.Note("")); EndGroup(was);
+        OnRefresh(() => { sub.Visible = C().Background; string own = S.Settings.Current.Twitch.OwnListed; me.Text = own == "" ? "Sign in with Twitch first, so that Ostrich Farm knows your name." : $"For example: @{S.Twitch.Account?.Login ?? own} Hi"; me.Visible = C().OnlyToMe; });
+        Toggle("On the fence and the barn", () => C().Fence, v => S.Settings.Change(s => s.Chat.Fence = v), "While somebody is up there through Send to Fence or a reward, their chat messages appear too. A subscriber's own message is never replaced.");
         Choice("Keep the latest message", ["For a certain time", "Until their next message"], () => (int)C().Stay, v => S.Settings.Change(s => s.Chat.Stay = (ChatStay)v)); var time = Add(new VBoxContainer()); var old = BeginGroup(time); Number("Time", 2, 600, 1, () => C().Seconds, v => S.Settings.Change(s => s.Chat.Seconds = (float)v), "s"); EndGroup(old); OnRefresh(() => time.Visible = C().Stay == ChatStay.ForTime);
+        Toggle("Chat history on the fence", () => C().History, v => S.Settings.Change(s => s.Chat.History = v), "What somebody writes while on the fence stacks up above them, so that a conversation can be followed."); var past = Add(new VBoxContainer()); var old2 = BeginGroup(past); Number("Messages in the history", 2, 12, 1, () => C().HistoryLines, v => S.Settings.Change(s => s.Chat.HistoryLines = (int)v)); EndGroup(old2); OnRefresh(() => past.Visible = C().History);
+        Toggle("Show emotes as pictures", () => C().Emotes, v => S.Settings.Change(s => s.Chat.Emotes = v), "For Twitch's own emotes and those of channels. They are fetched from Twitch. Animated ones stand still, and emotes from browser extensions such as BetterTTV or 7TV stay words.");
         Slider("Chat text size", 40, 250, 5, () => C().TextSize * 100, v => S.Settings.Change(s => s.Chat.TextSize = (float)v / 100), "%"); Number("Most bubbles at once", 1, 40, 1, () => C().MaxAtOnce, v => S.Settings.Change(s => s.Chat.MaxAtOnce = (int)v)); Number("Longest chat message", 10, 500, 10, () => C().Length, v => S.Settings.Change(s => s.Chat.Length = (int)v)); Note("Commands that start with ! are never shown. Messages that a moderator deletes disappear at once.");
         Section("Subscriptions and rewards on the fence");
         Slider("Text size", 50, 250, 5, () => E().BubbleTextSize * 100, v => S.Settings.Change(s => s.Events.BubbleTextSize = (float)v / 100), "%"); Number("Longest message in characters", 0, 500, 10, () => E().MessageLength, v => S.Settings.Change(s => s.Events.MessageLength = (int)v));
@@ -52,6 +58,16 @@ public sealed partial class ShowsPage : Page
         words.FocusEntered += () => { words.Secret = false; count.Text = "Separate words with commas. They disappear again when you click elsewhere."; }; words.FocusExited += () => { words.Secret = true; Refresh(); };
         OnRefresh(() => { if (words.HasFocus()) return; words.Text = E().BlockedWords; int n = E().BlockedWords.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length; count.Text = n == 0 ? "None yet. Click the field to add words." : $"{n} {(n == 1 ? "word is" : "words are")} blocked. Click the field to see or change them."; });
         Note("They are replaced with stars in bubbles, alerts and the activity list.");
+    }
+
+    private SocialSettings F() => S.Settings.Current.Social;
+    private void Social()
+    {
+        Section("Chatty ostriches"); Toggle("Come to the fence when somebody writes a lot", () => F().Chatty, v => S.Settings.Change(s => s.Social.Chatty = v), "They walk up to the front fence and face the camera, without jumping on it."); var quick = Add(new VBoxContainer()); var old = BeginGroup(quick);
+        Number("Messages", 2, 20, 1, () => F().ChattyMessages, v => S.Settings.Change(s => s.Social.ChattyMessages = (int)v)); Number("Within", 3, 300, 1, () => F().ChattySeconds, v => S.Settings.Change(s => s.Social.ChattySeconds = (float)v), "s"); EndGroup(old); OnRefresh(() => quick.Visible = F().Chatty);
+        Section("Talking to each other"); Toggle("Walk up to whoever is mentioned", () => F().Meet, v => S.Settings.Change(s => s.Social.Meet = v), "When a chatter writes @ and the name of another one, their ostriches get together, wherever they are."); Toggle("Friendships", () => F().Bonds, v => S.Settings.Change(s => s.Social.Bonds = v), "Chatters who write to each other become friends over time. Their ostriches look for each other's company.");
+        var how = Add(new VBoxContainer()); old = BeginGroup(how); Slider("How often friends look for each other", 0, 200, 10, () => F().Seek * 100, v => S.Settings.Change(s => s.Social.Seek = (float)v / 100), "%"); var levels = Add(Ui.Note("")); EndGroup(old);
+        OnRefresh(() => { how.Visible = F().Bonds; levels.Text = "Each time an ostrich decides what to do next, this is how likely it goes to a friend who is there:\n" + string.Join("\n", S.Social.Levels.Select(l => $"{l.Name}, from {l.Points} points: {Math.Min(Core.Simulation.SocialLife.MostSeek, l.Seek * F().Seek) * 100:0}%")) + "\nThe friends of each ostrich are under Ostriches, Friends."; });
     }
 
     private void Arrivals()
@@ -72,7 +88,7 @@ public sealed partial class ShowsPage : Page
         Note("Twitch does not say who came with a raid, only how many. Chatters who are new to the stream after a raid get its plate, up to that number."); EndGroup(old); OnRefresh(() => plates.Visible = S.Settings.Current.Nameplates.RaidPlates);
     }
 
-    public override bool Takes(string viewerId, string name) => Part == BansPart; public const int ArrivalsPart = 3, BansPart = 4;
+    public override bool Takes(string viewerId, string name) => Part == BansPart; public const int ArrivalsPart = 3, BansPart = 4, SocialPart = 5;
 
     private void Bans()
     {

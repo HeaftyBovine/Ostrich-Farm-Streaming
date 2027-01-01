@@ -22,6 +22,8 @@ public sealed class ActiveBehavior
     public Vector3 Ground { get; set; }
     /// <summary>Set while the raised spot is the top of the barn.</summary>
     public RoofRoute? Roof { get; set; }
+    /// <summary>Following somebody and close enough for now.</summary>
+    public bool Near { get; set; }
 }
 
 /// <summary>
@@ -44,7 +46,7 @@ public sealed class BehaviorController(string agentId, BehaviorCatalog catalog, 
     public event Action<ActiveBehavior, bool>? Ended;
 
     /// <summary>Animation the view should play when the body is not moving.</summary>
-    public string Animation => Current is { Phase: BehaviorPhase.Performing } c ? c.Definition.Animation : "idle";
+    public string Animation => Current is { } c && (c.Phase == BehaviorPhase.Performing || c.Near) ? c.Definition.Animation : "idle";
 
     /// <summary>
     /// Asks for a behavior. Accepted if it outranks the current one, or ties with it (a newer command
@@ -122,7 +124,7 @@ public sealed class BehaviorController(string agentId, BehaviorCatalog catalog, 
                 c.RetargetIn = 0.8f;
                 float gap = c.Definition.Distance[0];
                 var d = p - body.Position; float len = d.Length();
-                if (len > gap + 0.5f) body.MoveTo(p - d / len * gap, c.Definition.Gait); else { body.Stop(); body.Face(p); }
+                c.Near = len <= gap + 0.5f; if (!c.Near) body.MoveTo(p - d / len * gap, c.Definition.Gait); else { body.Stop(); body.Face(p); }
             }
             return;
         }
@@ -154,6 +156,7 @@ public sealed class BehaviorController(string agentId, BehaviorCatalog catalog, 
             _suspended = null;
             if (Start(sd, s.Priority, s.Reason, s.TargetId, s.Duration, body, world)) return;
         }
+        if (catalog.ById.TryGetValue("with_friend", out var together) && world.TryCompany(agentId, rng, out var friend) && Start(together, together.Priority, "with a friend", friend, null, body, world)) return;
         // A choice can be impossible right now (all feeding places taken), so try a few before idling.
         for (int attempt = 0; attempt < 4; attempt++)
         {
@@ -203,6 +206,7 @@ public sealed class BehaviorController(string agentId, BehaviorCatalog catalog, 
                     { best = s; destination = q; found = true; }
                 if (!found) return false;
                 break;
+            case TargetKind.Front: destination = world.FrontPoint(at, rng); break;
             case TargetKind.Presentation: destination = world.PresentationPoint(agentId); break;
             case TargetKind.Perch:
                 if (!world.TryReservePerch(agentId, out var ground, out var top)) return false;

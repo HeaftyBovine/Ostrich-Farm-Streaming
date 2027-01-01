@@ -20,7 +20,7 @@ namespace OstrichFarm.Game;
 
 /// <summary>Everything a page or tool may need. Created once by Main.</summary>
 public sealed record Services(EventBus Bus, Database Database, SettingsService Settings, BehaviorCatalog Behaviors, ProfileFactory Profiles, FarmSimulation Simulation,
-    FarmScene Scene, CameraRig Camera, BroadcastOutput Output, FlockView Flock, SimulatedAudience Audience, NavigationDebugView NavDebug, AssetLibrary Assets, CosmeticsService Cosmetics, NameplateService Nameplates, CelebrationDirector Celebrations, CameraCues Cues, WorldDirector Worlds, RewardBook Rewards, TextBook Texts, TwitchConnection Twitch, Abductions Abductions, LurkCommand Lurk, VehicleYard Yard, AlertHost Alerts, SignBoard Signs, CameraHotkeys Hotkeys, FarmSources Sources, TrayIcon Tray, StreamWatch Live, StreamSession Session, RoofDirector Roof, RewardActions Actions, ChatBubbles Chat, BubbleLayer Bubbles, LookRewards Looks, EntrySounds Entries, OwnRedeems Own) { public Diagnostics Diagnostics { get; } = new(); }
+    FarmScene Scene, CameraRig Camera, BroadcastOutput Output, FlockView Flock, SimulatedAudience Audience, NavigationDebugView NavDebug, AssetLibrary Assets, CosmeticsService Cosmetics, NameplateService Nameplates, CelebrationDirector Celebrations, CameraCues Cues, WorldDirector Worlds, RewardBook Rewards, TextBook Texts, TwitchConnection Twitch, Abductions Abductions, LurkCommand Lurk, VehicleYard Yard, AlertHost Alerts, SignBoard Signs, CameraHotkeys Hotkeys, FarmSources Sources, TrayIcon Tray, StreamWatch Live, StreamSession Session, RoofDirector Roof, RewardActions Actions, ChatBubbles Chat, BubbleLayer Bubbles, LookRewards Looks, EntrySounds Entries, OwnRedeems Own, SocialLife Social) { public Diagnostics Diagnostics { get; } = new(); }
 
 /// <summary>Composition root: the only place that knows every subsystem. Subsystems talk through the event bus.</summary>
 public sealed partial class Main : Node
@@ -129,15 +129,16 @@ public sealed partial class Main : Node
             var session = new StreamSession(bus, sim, () => db.GetSetting("session"), json => db.SetSetting("session", json), since => db.PresentSince(since, settings.Current.Population.MaxActive)); Diagnostics.Step("Ostriches and vehicle");
 
             var alerts = new AlertHost(); root.AddChild(alerts); alerts.Setup(bus, settings, k.Alerts, sim, db, profiles, flock, assets, k.Cosmetics, id => rewards.Get(id)?.Title, k.Pages);
+            var social = new SocialLife(bus, sim, settings.Current, RelationLevels.Load(ReadConfig("relationships.json")), db);
             var entries = new EntrySounds(bus, sim, nameplates, settings.Current); entries.Play += x => { if (alerts.PlayEntry(x) is { } no) GameLog.Warn("Sounds", no); };
             var sources = new FarmSources(); root.AddChild(sources); sources.Setup(bus, settings, output, alerts, scene, flock, camera, chat);
             var filter = new PictureFilter(); output.Picture.AddChild(filter); output.Picture.MoveChild(filter, 0); filter.Setup(settings, output.Stage); var bubbles = new BubbleLayer(); output.Picture.AddChild(bubbles); bubbles.Setup(bus, flock, camera.Camera, settings, chat);
-            var s = new Services(bus, db, settings, k.Behaviors, profiles, sim, scene, camera, output, flock, audience, debug, assets, cosmetics, nameplates, shows, cues, director, rewards, k.Texts, k.Twitch, abductions, lurk, yard, alerts, signs, hotkeys, sources, k.Tray, k.Live, session, roof, actions, chat, bubbles, looks, entries, k.Own);
+            var s = new Services(bus, db, settings, k.Behaviors, profiles, sim, scene, camera, output, flock, audience, debug, assets, cosmetics, nameplates, shows, cues, director, rewards, k.Texts, k.Twitch, abductions, lurk, yard, alerts, signs, hotkeys, sources, k.Tray, k.Live, session, roof, actions, chat, bubbles, looks, entries, k.Own, social);
 
             bus.Subscribe<OstrichSpawned>(e => db.AddHistory(e.IsNew ? "first_arrival" : "arrival", e.ViewerId, config.Id, $"{e.DisplayName} arrived")); bus.Subscribe<OstrichLeft>(e => db.AddHistory("departure", e.ViewerId, config.Id, $"{e.DisplayName} left: {e.Reason}"));
             bus.Subscribe<CelebrationOnStage>(e => db.AddHistory("subscription", e.ViewerId, config.Id, $"{e.DisplayName} {(e.Title == "" ? "went on the fence" : e.Title)}")); bus.Subscribe<RaidStarted>(e => db.AddHistory("raid", null, config.Id, $"{e.RaiderName} raided with {e.Viewers} viewers{(e.PlateName == "" ? "" : $" ({e.PlateName})")}"));
             bus.Subscribe<OstrichAbducted>(e => db.AddHistory("abducted", e.ViewerId, config.Id, $"{e.DisplayName} was abducted by a UFO")); bus.Subscribe<RewardResolved>(e => { if (e.Accepted) db.AddHistory("cosmetic", e.Viewer.UserId, config.Id, e.Message); });
-            bus.Subscribe<WorldChanged>(e => db.AddHistory("world", null, config.Id, e.Name + (e.Reason == "" ? "" : $" ({e.Reason})"))); bus.Subscribe<RoofReached>(e => db.AddHistory("roof", e.ViewerId, config.Id, $"{e.DisplayName} climbed the barn"));
+            bus.Subscribe<WorldChanged>(e => db.AddHistory("world", null, config.Id, e.Name + (e.Reason == "" ? "" : $" ({e.Reason})"))); bus.Subscribe<FriendshipGrew>(e => db.AddHistory("friendship", e.A, config.Id, $"{e.NameA} and {e.NameB}: {e.Level}")); bus.Subscribe<RoofReached>(e => db.AddHistory("roof", e.ViewerId, config.Id, $"{e.DisplayName} climbed the barn"));
             void Strip() { var a = camera.Strip; if (a == null ? sim.WalkArea != null : sim.WalkArea == null || !a.SequenceEqual(sim.WalkArea)) sim.WalkArea = a; }
             settings.Changed += Strip; sources.StripChanged += Strip; Strip();
             // The barn is measured once per world. While it is hidden, nobody can stand on it.
@@ -162,7 +163,7 @@ public sealed partial class Main : Node
     {
         if (_s is not { } s) return; GameLog.Info("Session", why);
         // Unfinished rewards are refunded while there is still somebody to answer.
-        s.Actions.Reset(); s.Celebrations.Cancel(); s.Roof.Reset(); s.Lurk.Reset(); s.Abductions.Reset(); s.Chat.Clear(); s.Entries.Clear(); s.Simulation.Clear(); s.Alerts.Director.Clear();
+        s.Actions.Reset(); s.Celebrations.Cancel(); s.Roof.Reset(); s.Lurk.Reset(); s.Abductions.Reset(); s.Chat.Clear(); s.Entries.Clear(); s.Social.Clear(); s.Simulation.Clear(); s.Alerts.Director.Clear();
         s.Diagnostics.Close(); s.Alerts.Shutdown(); s.Camera.SaveCurrent(); s.Settings.Save(); s.Database.SaveAsync(); s.Twitch.Stop(); _s = null; Unload(); _base!.Pages.Rest();
         _welcome!.ProcessMode = ProcessModeEnum.Inherit; _welcome.Show(); _welcome.Done(why, false); Rest(true); _base.Live.Refresh();
         // The memory of a whole world is worth an extra round.
@@ -181,8 +182,9 @@ public sealed partial class Main : Node
         ulong t = Time.GetTicksUsec(); float dt = (float)delta;
         _s.Simulation.CameraPosition = _s.Camera.Camera.GlobalPosition.ToNumerics(); _s.Simulation.IsNight = _s.Scene.Light.IsNight;
         _s.Simulation.Tick(dt); if (_s == null) return; // the stream may have ended with one of the events
-        _s.Celebrations.Tick(); _s.Roof.Tick(); _s.Actions.Tick(); _s.Looks.Tick(); _s.Abductions.Tick(dt); _s.Lurk.Tick(); _s.Chat.Tick(); _s.Entries.Tick(); _s.Yard.Tick(dt);
-        if (_s.Cues.Tick() is var cue && cue != _cue) { _cue = cue; _s.Camera.ShowAutomatic(cue, _s.Roof.InPicture && !_s.Celebrations.AnyRunning && _s.Simulation.Roof is { } way ? way.Top.ToGodot() + Vector3.Up * 3.6f : null); }
+        _s.Celebrations.Tick(); _s.Roof.Tick(); _s.Actions.Tick(); _s.Looks.Tick(); _s.Abductions.Tick(dt); _s.Lurk.Tick(); _s.Chat.Tick(); _s.Social.Tick(); _s.Entries.Tick(); _s.Yard.Tick(dt);
+        // Nothing takes the camera away from a hand that is holding an ostrich.
+        if (_s.Cues.Tick() is var cue && cue != _cue && !_s.Simulation.Flock.Any(o => o.Carried)) { _cue = cue; _s.Camera.ShowAutomatic(cue, _s.Roof.InPicture && !_s.Celebrations.AnyRunning && _s.Simulation.Roof is { } way ? way.Top.ToGodot() + Vector3.Up * 3.6f : null); }
         bool gate = _s.Cues.AtGate; _s.Flock.Spotlight = gate ? null : _s.Celebrations.OnStage; _s.Scene.StageInUse = _s.Celebrations.AnyRunning; string? star = gate ? null : _s.Celebrations.OnStage ?? (_s.Roof.InPicture ? _s.Roof.Holder : null); _s.Camera.FocusOn = star != null && _s.Simulation.Get(star) is { } up ? up.Body.Position.ToGodot() : null; _s.Worlds.Tick(delta);
         _simMs = _simMs * 0.95 + (Time.GetTicksUsec() - t) / 1000.0 * 0.05;
         _s.Flock.Sync(dt);

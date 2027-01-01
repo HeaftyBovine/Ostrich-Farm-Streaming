@@ -106,6 +106,21 @@ public static class Ui
     }
 }
 
+/// <summary>A soft pulse around a button that is worth pressing right now.</summary>
+public sealed partial class Glow : Control
+{
+    private double _t; private bool _on; private readonly Button _b; private readonly StringName _plain;
+    public bool On { get => _on; set { if (_on == value) return; _on = value; Visible = value; SetProcess(value); _b.ThemeTypeVariation = value ? "PrimaryButton" : _plain; } }
+    private Glow(Button b) { _b = b; _plain = b.ThemeTypeVariation; MouseFilter = MouseFilterEnum.Ignore; SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); Visible = false; }
+    public override void _Ready() => SetProcess(_on);
+    public static Glow On_(Button b) { var g = new Glow(b); b.AddChild(g); return g; }
+    public override void _Process(double delta) { if (!IsVisibleInTree()) return; _t += delta; QueueRedraw(); }
+    public override void _Draw()
+    {
+        float k = 0.5f + 0.5f * Mathf.Sin((float)_t * 4); for (int i = 1; i <= 4; i++) { var box = new StyleBoxFlat { DrawCenter = false, BorderColor = new Color(Ui.Accent, (0.25f + 0.6f * k) * (1 - i / 5f)) }; box.SetBorderWidthAll(2); box.SetCornerRadiusAll(6 + i * 2); DrawStyleBox(box, new Rect2(Vector2.Zero, Size).Grow(i * 2)); }
+    }
+}
+
 /// <summary>One setting on a page, so it can be found by name.</summary>
 public sealed record SettingEntry(string Name, string Section, Control Row, Action Reveal) { public Func<bool>? Useful { get; init; } }
 

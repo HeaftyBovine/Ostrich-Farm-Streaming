@@ -121,7 +121,7 @@ Each phase adds a migration, applied in a transaction after a backup. Ids are st
 | 2 | `processed_events(event_id, at)`, `commands(name, config)`, `event_mappings(event_type, config)`; lurk time in `statistics` |
 | 3 | `webcam_displays(scene_id, object_id, transform, video)`, `obs_mappings(obs_scene, config)` |
 | 4 | `scene_objects(scene_id, object_id, type, transform, health, stage, destroyed_at, destroyed_by)`, `damage_log(...)`, `repairs(...)`; damage counts in `statistics` |
-| 5 | `achievements(viewer_id, achievement_id, progress, unlocked_at)`, `relationships(viewer_a, viewer_b, familiarity, rivalry)`, `palette_mappings(...)` |
+| 5 | `achievements(viewer_id, achievement_id, progress, unlocked_at)` (the table `relationships(a, b, points, updated_at)` exists since 1.0.0-rc.4), `palette_mappings(...)` |
 | 6 | `minigame_results(...)`, `stream_sessions(...)`, `incident_reports(...)` |
 
 Login tokens never go in the database. They are encrypted with Windows DPAPI in a separate file.
@@ -179,6 +179,10 @@ The scene file names the building, the place on the ground and the area on top (
 ### Beds
 
 `lurk` lies down at the first free place of `shelter` in the scene file, then `barn_front`, then nearby. `!lurk`, Put to bed and inactivity all use it. The next chat message ends it.
+
+### Emotes
+
+Twitch says which parts of a message are emotes. `Said` keeps a stand-in character for each, and `EmoteText` draws the picture in its place. Pictures come only from Twitch's picture server, by an id of letters, digits and underscores, are limited in size, and are kept until the program closes. Without a picture the name is written. Viewers cannot write a stand-in character themselves.
 
 ### Chat bubbles
 
@@ -242,7 +246,23 @@ A request with `Hold` is remembered by `BehaviorController`. Standing behaviors 
 
 `ViewerBanned` -> `Abductions`: the viewer leaves every line, the UFO flies in, lifts the ostrich and leaves. The viewer is barred until `ViewerUnbanned`, the end of the timeout, or a restart (Twitch itself keeps them from chatting).
 
+### Friends, chatty ostriches and mentions
+
+`SocialLife` listens to chat. Nobody is made to say anything: messages only decide where ostriches walk.
+
+- **Mentions** come from Twitch's own marking, or from an @ and the name of a chatter in the farm. Both ostriches are asked to `meet`. Whoever is still walking in, or busy with something more important, is asked again for 30 seconds.
+- **Chatty** is a walk to the front fence after several messages in a short time. Six at a time at most.
+- **Points** are kept per pair in the table `relationships`: one for a message, two for an answer within five minutes, at most one message in 8 seconds. The levels and how often friends seek each other are in `relationships.json`. Seeking is a chance at each decision of an ostrich, never more than 85%, so nobody is glued to anybody.
+
+### Keeping apart
+
+Each ostrich is a circle on the ground. `Around` looks ahead along the path and steers past whoever will be in the way, always to the same side when two meet head on. `KeepApart` then separates those who still touch. An ostrich with an aggression above 0.6 shoves a milder one aside, once in 50 seconds at most. Those who walk through the gate let each other through, and sleepers in the barn are not obstacles.
+
 ### Vehicle
+
+- **Ground.** `FarmScene.Surface` gives the height of the land as it is drawn, plus the far scenery as a height map that is worked out once per world. Floating things such as clouds or fireworks do not count. Slopes up to about 50 degrees can be driven, anything steeper is a wall. Over a crest the vehicle flies.
+- **Edge.** It bounces off the edge of `DriveArea`, 10 m inside the land that exists, in the air too. At high speed it moves in up to 24 steps per picture step, so it cannot jump through anything.
+- **Asleep.** Parked, and with everything it hit at rest, nothing is computed.
 
 `Yard` is a small rule set of its own, 60 steps per second, independent of Godot: a sliding car made of three circles against boxes and circles. Four kinds of object: solid, fence (breaks), topple (falls over), push. Bumped ostriches slide and hop inside their walking area.
 

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OstrichFarm.Game.World;
+using OstrichFarm.Game.Systems;
 using OstrichFarm.Core.Events;
 
 namespace OstrichFarm.Game.Admin;
@@ -19,6 +21,7 @@ public sealed partial class AdminPanel : Control
     private Control _empty = null!, _stage = null!, _driveBox = null!;
     private Page _current = null!; private PreviewPane _preview = null!;
     public void Drive(bool on) { _s.Yard.Yard.Driving = on; if (on) _preview.TakeKeys(); }
+    public FindOstrich Finder { get; private set; } = null!; public PreviewPane Preview => _preview;
     private double _tick; private Action _emptyNote = () => { };
 
     public void Setup(Services s, Main app)
@@ -30,7 +33,7 @@ public sealed partial class AdminPanel : Control
 
         _side = new PanelContainer(); root.AddChild(_side); var sideCol = new VBoxContainer(); sideCol.AddThemeConstantOverride("separation", 10); _side.AddChild(sideCol); var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill }; sideCol.AddChild(scroll);
         var nav = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; nav.AddThemeConstantOverride("separation", 1); scroll.AddChild(nav); BuildWorldCard(nav);
-        var find = new LineEdit { PlaceholderText = "Find a setting", ClearButtonEnabled = true, RightIcon = Icons.Get("search", 15) }; sideCol.AddChild(find);
+        var find = new LineEdit { PlaceholderText = "Find a setting", ClearButtonEnabled = true, RightIcon = Icons.Get("search", 15) }; sideCol.AddChild(Finder = new FindOstrich(s, this)); sideCol.AddChild(find);
         root.AddChild(new Splitter(true, true, () => _side.Size.X, v => set.Change(x => x.Layout.Navigation = Math.Clamp(v, NavMin, NavMax)), () => set.Change(x => x.Layout.Navigation = 0)));
 
         // Each column scrolls for itself. Otherwise the tallest one would push the lower end of all three out of a small window.
@@ -166,7 +169,7 @@ public sealed partial class AdminPanel : Control
         {
             foreach (var c in bar.GetChildren()) c.QueueFree();
             foreach (var (p, _) in _s.Camera.Presets().Take(9)) bar.AddChild(Ui.Button(p.Name, () => _s.Camera.Apply(p, true), "Move the camera here", null, "Chip"));
-            var help = Ui.Label("Mouse controls", Ui.Dim, 14); help.MouseFilter = MouseFilterEnum.Stop; help.TooltipText = "Click: select an ostrich\nDouble-click: open it under Ostriches\nRight-drag: look, with W A S D Q E to move\nMiddle-drag: pan\nAlt + left-drag: orbit\nWheel: move closer"; help.CustomMinimumSize = new Vector2(0, 28); help.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(help);
+            var help = Ui.Label("Mouse controls", Ui.Dim, 14); help.MouseFilter = MouseFilterEnum.Stop; help.TooltipText = "Click: select an ostrich\nHold on the selected ostrich: pick it up and carry it\nDouble-click: open it under Ostriches\nRight-drag: look, with W A S D Q E to move\nMiddle-drag: pan\nAlt + left-drag: orbit\nWheel: move closer"; help.CustomMinimumSize = new Vector2(0, 28); help.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(help);
         }
         _s.Camera.PresetsChanged += Fill; Fill();
     }
@@ -175,9 +178,10 @@ public sealed partial class AdminPanel : Control
     private void BuildStageBar(VBoxContainer col)
     {
         var box = new PanelContainer { Visible = false }; box.AddThemeStyleboxOverride("panel", Ui.Box(() => new Color(Ui.Accent, .17f), 7, 12, 6)); col.AddChild(box); _stage = box; var h = new HBoxContainer(); box.AddChild(h);
-        _stageText = Ui.Label(""); _stageText.SizeFlagsHorizontal = SizeFlags.ExpandFill; _stageText.ClipText = true; h.AddChild(_stageText); h.AddChild(Ui.Button("Stop all", () => _s.Celebrations.Cancel(), "Ends this show and empties the line", "stop", "FlatButton"));
+        _stageText = Ui.Label(""); _stageText.SizeFlagsHorizontal = SizeFlags.ExpandFill; _stageText.ClipText = true; h.AddChild(_stageText); _stageFree = Ui.Button("Free", () => { if (_s.Celebrations.Shows.FirstOrDefault(x => x.Open) is { } x) OstrichesPage.Free(_s, x.Event.Viewer.UserId); }, "Lets it jump down from the fence", null, "Small"); h.AddChild(_stageFree); _stageGlow = Glow.On_(_stageFree); h.AddChild(Ui.Button("Stop all", () => _s.Celebrations.Cancel(), "Ends this show and empties the line", "stop", "FlatButton"));
     }
 
+    private Button _stageFree = null!; private Glow _stageGlow = null!;
     private void Search(string text, VBoxContainer results, LineEdit box)
     {
         foreach (var c in results.GetChildren()) { results.RemoveChild(c); c.QueueFree(); }
@@ -222,7 +226,44 @@ public sealed partial class AdminPanel : Control
         int n = _s.Simulation.Flock.Count, waiting = _s.Simulation.WaitingCount; _empty.Visible = n == 0 && !_s.Yard.Yard.Driving; _driveBox.Visible = _s.Yard.Yard.Driving; if (n == 0) _emptyNote(); _twitch.Text = _s.Twitch.State switch { Core.Twitch.TwitchState.Live => _s.Twitch.Account?.Login ?? "Live", Core.Twitch.TwitchState.SignedOut => "Twitch off", Core.Twitch.TwitchState.WaitingForApproval => "Approve on Twitch", _ => "Connecting" };
         _birds.Text = $"{n} {(n == 1 ? "ostrich" : "ostriches")}{(waiting > 0 ? $", {waiting} waiting" : "")}"; _fps.Text = $"{Engine.GetFramesPerSecond():0} fps";
         _worldWhy.Text = _s.Worlds.Next is { } next ? $"Changing to {next.Name}" : _s.Worlds.ActiveProgram is { } p ? $"Because {p} is running" : _s.Worlds.By != "" ? _s.Worlds.By : "Chosen by you";
-        var shows = _s.Celebrations.Shows; _stage.Visible = shows.Count > 0; if (shows.Count > 0) _stageText.Text = $"{shows[0].Event.Viewer.DisplayName} {(_s.Celebrations.OnStage != null ? "is on the fence" : "is on the way to the fence")}{(shows.Count > 1 ? $", {shows.Count - 1} in line" : "")}";
+        var shows = _s.Celebrations.Shows; _stage.Visible = shows.Count > 0; _stageFree.Visible = _stageGlow.On = shows.Count > 0 && shows[0].Open; if (shows.Count > 0) _stageText.Text = $"{shows[0].Event.Viewer.DisplayName} {(_s.Celebrations.OnStage != null ? "is on the fence" : "is on the way to the fence")}{(shows.Count > 1 ? $", {shows.Count - 1} in line" : "")}";
+    }
+}
+
+/// <summary>Type a few letters and choose a chatter who is in the farm.</summary>
+public sealed partial class FindOstrich : VBoxContainer
+{
+    private const int Most = 6; private readonly Services _s; private readonly AdminPanel _panel; private readonly LineEdit _box; private readonly VBoxContainer _hits = new(); private List<(string Id, string Name)> _found = new(); private int _at;
+    public LineEdit Box => _box; public IReadOnlyList<(string Id, string Name)> Found => _found;
+    public FindOstrich(Services s, AdminPanel panel)
+    {
+        (_s, _panel) = (s, panel); AddThemeConstantOverride("separation", 2); _hits.AddThemeConstantOverride("separation", 1); AddChild(_hits); _hits.Visible = false;
+        _box = new LineEdit { PlaceholderText = "Find Ostrich", ClearButtonEnabled = true, RightIcon = Icons.Get("bird", 15), MaxLength = 30, TooltipText = "Type part of a name. Enter selects the first one." }; AddChild(_box);
+        _box.TextChanged += _ => { _at = 0; Look(); }; _box.TextSubmitted += _ => Take(_at); _box.GuiInput += Keys; s.Bus.Subscribe<OstrichSpawned>(_ => Later()); s.Bus.Subscribe<OstrichRemoved>(_ => Later());
+    }
+    private void Later() { if (_box.Text.Trim() != "") Look(); }
+
+    /// <summary>Names that begin with the letters come first, then names that contain them.</summary>
+    public static List<(string Id, string Name)> Match(IEnumerable<(string Id, string Name)> all, string text)
+    {
+        text = text.Trim().TrimStart('@'); return text == "" ? [] : all.Where(x => x.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(x => x.Name.Length).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Take(Most).ToList();
+    }
+    private void Look()
+    {
+        _found = Match(_s.Simulation.Flock.Select(o => (o.Id, o.Profile.DisplayName)), _box.Text); _at = Math.Clamp(_at, 0, Math.Max(0, _found.Count - 1)); foreach (var c in _hits.GetChildren()) { _hits.RemoveChild(c); c.QueueFree(); } _hits.Visible = _box.Text.Trim() != "";
+        for (int i = 0; i < _found.Count; i++) { int k = i; var b = Ui.Button(_found[i].Name, () => Take(k), null, null, i == _at ? "NavButtonOn" : "NavButton"); b.Alignment = HorizontalAlignment.Left; b.ClipText = true; b.FocusMode = FocusModeEnum.None; _hits.AddChild(b); }
+        if (_found.Count == 0) _hits.AddChild(Ui.Note("Nobody in the farm is called that."));
+    }
+    private void Take(int i) { if (i < 0 || i >= _found.Count) return; string id = _found[i].Id; _box.Text = ""; _box.ReleaseFocus(); Look(); if (_s.Flock.SelectedId == id) _panel.ShowOstrich(id); else _s.Flock.Select(id); }
+    private void Keys(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true } k || _found.Count == 0 && k.Keycode != Key.Escape) return;
+        switch (k.Keycode)
+        {
+            case Key.Down: _at = (_at + 1) % _found.Count; Look(); break; case Key.Up: _at = (_at + _found.Count - 1) % _found.Count; Look(); break;
+            case Key.Tab: _box.Text = _found[_at].Name; _box.CaretColumn = _box.Text.Length; _at = 0; Look(); break; case Key.Escape: _box.Text = ""; Look(); break; default: return;
+        }
+        _box.AcceptEvent();
     }
 }
 
@@ -256,6 +297,40 @@ public sealed partial class PreviewPane : AspectRatioContainer
 
     public void TakeKeys() => _view.GrabFocus();
 
+    // ---- Carrying an ostrich ------------------------------------------------------------------------
+
+    private const float PinchAt = 1.75f, Lift = 1.1f; private string? _grip, _held; private double _gripTime; private Vector3 _hand;
+    public string? Carrying => _held;
+    private Vector2 Pixel(Vector2 local) => local / _view.Size * _s.Output.Stage.Size;
+    private bool OverSelected(Vector2 local) => _s.Flock.SelectedId is { } id && _s.Simulation.Get(id) is { Leaving: false, Abducted: false } && _s.Camera.Camera is var cam && _s.Flock.HitTest(cam.ProjectRayOrigin(Pixel(local)), cam.ProjectRayNormal(Pixel(local)))?.Id == id;
+
+    /// <summary>Where the hand is in the farm: above the ground under the pointer. With a camera too low to see the ground from above, in the plane of the picture instead.</summary>
+    private Vector3 Hand()
+    {
+        var cam = _s.Camera.Camera; var p = Pixel(_view.GetLocalMousePosition()); var o = cam.ProjectRayOrigin(p); var d = cam.ProjectRayNormal(p); float h = PinchAt + Lift;
+        if (o.Y - h > 1 && d.Y < -0.03f && (h - o.Y) / d.Y is var t && t < 90) return o + d * t - Vector3.Up * PinchAt;
+        var n = cam.GlobalBasis.Z with { Y = 0 }; if (n.LengthSquared() < 0.01f) return _hand; n = n.Normalized(); float k = (_hand - o).Dot(n) / Math.Min(-0.05f, d.Dot(n)); var at = o + d * Math.Clamp(k, 1, 60) - Vector3.Up * PinchAt; return at with { Y = Math.Clamp(at.Y, 0.2f, 4) };
+    }
+
+    private void Carry(float dt)
+    {
+        bool down = Input.IsMouseButtonPressed(MouseButton.Left) || Test;
+        if (_grip != null)
+        {
+            _gripTime += dt; if (!down) _grip = null;
+            else if (_gripTime > 0.18 || _view.GetLocalMousePosition().DistanceTo(_press) > 5)
+            {
+                string id = _grip; _grip = null; _s.Roof.Drop(id); _s.Celebrations.Drop(id); if (!_s.Simulation.PickUp(id)) return; _held = id; _hand = _s.Simulation.Get(id)!.Body.Position.ToGodot(); _view.MouseDefaultCursorShape = CursorShape.Drag;
+            }
+        }
+        if (_held is not { } bird) return;
+        if (_s.Simulation.Get(bird) is not { Carried: true }) { Let(); return; }
+        _hand = _hand.Lerp(Hand(), 1 - MathF.Exp(-14 * dt)); _s.Simulation.CarryTo(bird, _hand.ToNumerics()); if (!down) { _s.Simulation.PutDown(bird); Let(); }
+    }
+    private void Let() { _held = null; _view.MouseDefaultCursorShape = CursorShape.Arrow; }
+    /// <summary>For the acceptance test, which has no real mouse button.</summary>
+    internal bool Test; internal void Grip(string id) { _grip = id; _gripTime = 1; }
+
     /// <summary>The usual sign for "nothing here", behind a transparent picture.</summary>
     private sealed partial class Checkers : Control
     {
@@ -281,13 +356,13 @@ public sealed partial class PreviewPane : AspectRatioContainer
                 case MouseButton.WheelUp when b.Pressed: cam.Dolly(1); break;
                 case MouseButton.WheelDown when b.Pressed: cam.Dolly(-1); break;
                 case MouseButton.Left:
-                    if (b.Pressed) { _orbit = b.AltPressed; _press = b.Position; _twice = b.DoubleClick; }
-                    else { if (!_orbit && b.Position.DistanceTo(_press) < 5) Pick(b.Position / _view.Size * _s.Output.Stage.Size, _twice); _orbit = false; }
+                    if (b.Pressed) { _orbit = b.AltPressed; _press = b.Position; _twice = b.DoubleClick; if (!_orbit && !_twice && !_s.Yard.Yard.Driving && OverSelected(b.Position)) { _grip = _s.Flock.SelectedId; _gripTime = 0; } }
+                    else if (_held == null) { _grip = null; if (!_orbit && b.Position.DistanceTo(_press) < 5) Pick(b.Position / _view.Size * _s.Output.Stage.Size, _twice); _orbit = false; }
                     break;
             }
             _view.AcceptEvent();
         }
-        else if (e is InputEventMouseMotion m) { if (_look) cam.Look(m.Relative); else if (_pan) cam.Pan(m.Relative); else if (_orbit) cam.Orbit(m.Relative); }
+        else if (e is InputEventMouseMotion m) { if (_look) cam.Look(m.Relative); else if (_pan) cam.Pan(m.Relative); else if (_orbit) cam.Orbit(m.Relative); else if (_held == null) _view.MouseDefaultCursorShape = OverSelected(m.Position) ? CursorShape.PointingHand : CursorShape.Arrow; }
     }
 
     /// <summary>Keyboard while the preview has the focus, or a controller.</summary>
@@ -300,7 +375,7 @@ public sealed partial class PreviewPane : AspectRatioContainer
 
     public override void _Process(double delta)
     {
-        Steer(); if (!_look || _s.Yard.Yard.Driving) return;
+        Steer(); Carry((float)delta); if (!_look || _s.Yard.Yard.Driving) return;
         static float K(Key k) => Input.IsPhysicalKeyPressed(k) ? 1 : 0;
         _s.Camera.Fly(new Vector3(K(Key.D) - K(Key.A), K(Key.E) - K(Key.Q), K(Key.S) - K(Key.W)) * (Input.IsKeyPressed(Key.Shift) ? 3 : 1), (float)delta);
     }

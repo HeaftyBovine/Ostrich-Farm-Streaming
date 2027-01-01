@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OstrichFarm.Core.Events;
+using OstrichFarm.Core.Simulation;
 using OstrichFarm.Core.Model;
 
 namespace OstrichFarm.Game.Systems;
@@ -36,9 +39,13 @@ public sealed partial class SimulatedAudience : Node
     public ViewerRef Named(int i) => Viewer(i);
     public void AddViewers(int count) { for (int i = 0; i < count; i++) Say(Viewer(_created++), "hello!"); }
     public void ReturningViewers(int count) { _created = Math.Max(_created, count); for (int i = 0; i < count; i++) Say(Viewer(i), "I'm back"); }
-    public void Say(ViewerRef v, string text) => _bus.Post(new ViewerChatted(Guid.NewGuid().ToString(), v, text, EventOrigin.Simulated));
+    public void Say(ViewerRef v, string text) => _bus.Post(new ViewerChatted(Guid.NewGuid().ToString(), v, text, EventOrigin.Simulated) { Parts = Marked(text) });
 
-    public void SayAs(ViewerRef v, string text, ViewerRoles roles) => _bus.Post(new ViewerChatted(Guid.NewGuid().ToString(), v, text, EventOrigin.Simulated) { Roles = roles });
+    private static readonly Dictionary<string, string> Emotes = new() { ["Kappa"] = "25", ["LUL"] = "425618", ["PogChamp"] = "305954156", ["HeyGuys"] = "30259" };
+    /// <summary>Marks emotes the way Twitch does. Null without any: an @ is found in the text.</summary>
+    private static List<ChatPart>? Marked(string text) => !text.Split(' ').Any(Emotes.ContainsKey) ? null : System.Text.RegularExpressions.Regex.Split(text, "( )").Where(w => w != "").Select(w => new ChatPart(w) { Emote = Emotes.GetValueOrDefault(w) ?? "", Login = w.Length > 2 && w[0] == '@' ? w[1..] : "" }).ToList();
+
+    public void SayAs(ViewerRef v, string text, ViewerRoles roles) => _bus.Post(new ViewerChatted(Guid.NewGuid().ToString(), v, text, EventOrigin.Simulated) { Roles = roles, Parts = Marked(text) });
 
     /// <summary>A raid by an invented channel. The raiders then say hello one after another, as real ones would.</summary>
     public void Raid(string raider, int viewers)

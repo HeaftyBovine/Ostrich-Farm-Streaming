@@ -5,7 +5,7 @@ Made by **TooManyHooks**.
 
 ![The Welcome page](docs/welcome.jpg)
 
-Status: **version 1.0.0-rc.3**, a test version before the first test on a real stream. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. See `docs/PHASE_1_REPORT.md`.
+Status: **version 1.0.0-rc.4**, a test version before the first test on a real stream. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. See `docs/PHASE_1_REPORT.md`.
 
 ## Install (Windows 10 or 11, 64-bit)
 
@@ -57,7 +57,9 @@ Control window > **Developer tools** > **Add 50**. Ostriches come in through the
 - Click an ostrich in the preview to select it. Pages that ask for a name fill it in and stay open; others lead to **Ostriches**. A double click always does.
 - **App and storage** > **When the farm opens**: whether the broadcast window and the overlay window open by themselves. At first only if they were open last time.
 - **App and storage** > **Performance**: hide the farm preview, and stop measuring time and load. Without preview, broadcast window and OBS source the farm is not drawn at all.
-- **Find a setting** is at the bottom of the navigation.
+- **Find a setting** is at the bottom of the navigation. **Find Ostrich** above it selects a chatter by a few letters of the name.
+- Hold the mouse button on the **selected ostrich** in the preview to pick it up and carry it.
+- Friends, mentions and chatty ostriches: **Events** > **Social**, and **Ostriches** > **Friends**.
 - **App and storage** > **Close to system tray**: the close button puts Ostrich Farm next to the clock and everything keeps running. Click the icon, or start Ostrich Farm again, to bring it back.
 - **Scenes** > **Shortcuts**: any key with Ctrl, Alt or Shift for each preset. On Windows they also work while a game is in front.
 - **Worlds** > **Signs** and **Fonts**: click a sign in the preview to change its text, size, font, colours and place, or add your own. Fonts for names, bubbles and signs, including those installed in Windows.

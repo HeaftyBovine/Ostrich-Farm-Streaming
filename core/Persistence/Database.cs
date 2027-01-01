@@ -12,7 +12,7 @@ namespace OstrichFarm.Core.Persistence;
 /// Local persistence. Reads are synchronous. Writes are collected and flushed as one transaction on a
 /// worker thread, so the simulation never waits for the disk.
 /// </summary>
-public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IDisposable
+public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IRelationStore, IDisposable
 {
     private readonly object _gate = new();   // guards the connection; may be held during disk writes
     private readonly object _memory = new(); // guards the in-memory profiles; never held during disk access
@@ -207,6 +207,10 @@ public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IDisposa
     public List<(string Raider, int Viewers, string PlateId)> RecentRaids(int limit) { lock (_gate) return _db.Query("SELECT raider_name, viewers, plate_id FROM raids ORDER BY at DESC LIMIT ?", r => (r.Text(0), (int)r.Long(1), r.Text(2)), limit); }
 
     public List<(string At, string Message, bool Accepted)> RecentRedemptions(int limit) { lock (_gate) return _db.Query("SELECT at, message, accepted FROM redemptions ORDER BY at DESC LIMIT ?", r => (r.Text(0), r.Text(1), r.Long(2) != 0), limit); }
+
+    public List<Relation> Relations(string id) { lock (_gate) return _db.Query("SELECT viewer_a, viewer_b, points, at FROM relationships WHERE viewer_a=?1 UNION ALL SELECT viewer_a, viewer_b, points, at FROM relationships WHERE viewer_b=?2", r => new Relation(r.Text(0), r.Text(1), (int)r.Long(2), Time(r.Text(3))), id, id); }
+    public void Save(Relation r) => Enqueue(() => _db.Execute("INSERT OR REPLACE INTO relationships VALUES (?,?,?,?)", r.A, r.B, r.Points, Time(r.At)));
+    public void Forget(string a, string b) => Enqueue(() => _db.Execute("DELETE FROM relationships WHERE viewer_a=? AND viewer_b=?", a, b));
 
     public int ViewerCount() { lock (_gate) return (int)_db.Query("SELECT count(*) FROM viewers", r => r.Long(0))[0]; }
 

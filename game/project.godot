@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Ostrich Farm"
-config/version="1.0.0-rc.3"
+config/version="1.0.0-rc.4"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"

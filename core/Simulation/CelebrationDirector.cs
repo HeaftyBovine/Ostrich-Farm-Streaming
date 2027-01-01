@@ -11,7 +11,7 @@ namespace OstrichFarm.Core.Simulation;
 public sealed class CelebrationDirector
 {
     public enum Stage { Waiting, OnTheWay, OnStage }
-    public sealed class Show { public required SubscriptionReceived Event { get; init; } /** <summary>Brought in by the streamer, without a subscription.</summary> */ public bool Invited { get; init; } public Stage Stage { get; internal set; } internal int Attempts; internal double Since, NextTwirl, Held; /** <summary>When it reached the fence.</summary> */ public double OnStageAt { get; internal set; } }
+    public sealed class Show { public required SubscriptionReceived Event { get; init; } /** <summary>Brought in by the streamer, without a subscription.</summary> */ public bool Invited { get; init; } /** <summary>Stays until freed, or until somebody else is waiting.</summary> */ public bool Open { get; internal set; } public Stage Stage { get; internal set; } internal int Attempts; internal double Since, NextTwirl, Held; /** <summary>When it reached the fence.</summary> */ public double OnStageAt { get; internal set; } }
 
     private const double GiveUpAfter = 90; private const int MaxAttempts = 3, MaxQueue = 500;
     private readonly EventBus _bus; private readonly FarmSimulation _sim; private readonly GameSettings _settings;
@@ -28,7 +28,7 @@ public sealed class CelebrationDirector
     /// <summary>The camera is somewhere else for a moment. The time on the fence stands still, but never longer than this for one show.</summary>
     public bool Paused { get; set; } public const double LongestPause = 60;
     /// <summary>False once the show has waited for as long as it may.</summary>
-    public bool MayPause => _shows.Count == 0 || _shows[0].Held < LongestPause;
+    public bool MayPause => _shows.Count == 0 || _shows[0].Open || _shows[0].Held < LongestPause;
     private double _last;
     public bool AnyRunning => _shows.Count > 0 && _shows[0].Stage != Stage.Waiting;
 
@@ -71,7 +71,7 @@ public sealed class CelebrationDirector
     public void Tick()
     {
         double dt = Math.Clamp(_sim.Time - _last, 0, 1); _last = _sim.Time;
-        if (Paused && OnStage is { } up && MayPause && _sim.Get(up)?.Behavior.Current is { } c && Running(_shows[0])) { c.Remaining += (float)dt; _shows[0].Held += dt; _shows[0].NextTwirl = Math.Max(_shows[0].NextTwirl, _sim.Time + 1); }
+        if (Paused && OnStage is { } up && MayPause && _sim.Get(up)?.Behavior.Current is { } c && Running(_shows[0])) { if (!_shows[0].Open) { c.Remaining += (float)dt; _shows[0].Held += dt; } _shows[0].NextTwirl = Math.Max(_shows[0].NextTwirl, _sim.Time + 1); }
         // Only the first in line is ever active. When it ends, the next one starts right away.
         while (_shows.Count > 0)
         {
@@ -89,7 +89,7 @@ public sealed class CelebrationDirector
             if (s.Since == 0) { s.Since = _sim.Time; _sim.EnsureOstrich(s.Event.Viewer, urgent: true); }
             if (_sim.Get(id) is not { } bird || _sim.Time - s.Since > GiveUpAfter) { End(s); return; }
             // Refused while the ostrich is still walking in through the gate: ask again next time.
-            if (bird.Leaving || !_sim.RequestBehavior(id, new BehaviorRequest(_behavior, BehaviorPriority.MajorEvent, "celebrating", null, _settings.Events.FenceSeconds))) return;
+            if (bird.Leaving || !_sim.RequestBehavior(id, new BehaviorRequest(_behavior, BehaviorPriority.MajorEvent, s.Invited ? "sent by you" : "celebrating", null, (s.Open = s.Invited && _settings.Events.FenceStay) ? float.PositiveInfinity : _settings.Events.FenceSeconds))) return;
             s.Stage = Stage.OnTheWay;
             if (s.Attempts++ == 0) _bus.Publish(new CelebrationStarted(s.Event.EventId, id));
             return;
@@ -102,10 +102,15 @@ public sealed class CelebrationDirector
         }
         if (s.Stage == Stage.OnTheWay && _sim.Get(id)!.Behavior.Current!.Phase == BehaviorPhase.Performing)
         {
-            s.Stage = Stage.OnStage; s.OnStageAt = _sim.Time; var e = s.Event; var set = _settings.Events;
+            _sim.Awaited.Remove(id); s.Stage = Stage.OnStage; s.OnStageAt = _sim.Time; var e = s.Event; var set = _settings.Events;
             // Time to land and find its balance, and for everybody to read the message first.
-            string said = s.Invited ? "" : SpeechText.Clean(e.Message, set.MessageLength, set.BlockedWords); s.NextTwirl = _sim.Time + (said == "" ? 2.5 : 4 + said.Length * 0.06);
-            if (!s.Invited) _bus.Publish(new CelebrationOnStage(e.EventId, id, e.Viewer.DisplayName, e.Kind, Title(e), said));
+            var words = s.Invited ? Said.Nothing : Said.From(e.Parts, e.Message, set.MessageLength, set.BlockedWords, _settings.Chat.Emotes); string said = words.Plain; s.NextTwirl = _sim.Time + (said == "" ? 2.5 : 4 + said.Length * 0.06);
+            if (!s.Invited) _bus.Publish(new CelebrationOnStage(e.EventId, id, e.Viewer.DisplayName, e.Kind, Title(e), said) { Said = words });
+        }
+        // Without a timer it makes way for the next in line: at once if the streamer sends somebody else, otherwise after the usual time.
+        else if (s is { Stage: Stage.OnStage, Open: true } && (_shows.Count > 1 || !_settings.Events.FenceStay || _sim.Awaited.Remove(id)))
+        {
+            double usual = s.OnStageAt + _settings.Events.FenceSeconds - _sim.Time; s.Open = false; _sim.Get(id)!.Behavior.Current!.Remaining = (float)(_shows.Count > 1 && _shows[1].Invited ? 1.5 : Math.Max(1.5, usual));
         }
         // Nothing left to do up there: a turn, so that the outfit is seen from all sides. Never right before the jump down.
         else if (s.Stage == Stage.OnStage && _settings.Events.Twirl && _sim.Time >= s.NextTwirl && _sim.Get(id) is { } star && star.Behavior.Current!.Remaining > Locomotion.TwirlSeconds + 0.4f && star.Body.StartTwirl())

@@ -24,7 +24,7 @@ public sealed class RoofDirector
 
     public RoofDirector(EventBus bus, FarmSimulation sim, CelebrationDirector shows, GameSettings settings)
     {
-        (_bus, _sim, _shows, _settings) = (bus, sim, shows, settings); sim.Protected = id => id == Holder; shows.Hold = () => InPicture;
+        (_bus, _sim, _shows, _settings) = (bus, sim, shows, settings); sim.Protected = id => id == Holder || shows.Now?.Event.Viewer.UserId == id; shows.Hold = () => InPicture;
     }
 
     /// <summary>Returns why it is not possible, or null.</summary>

@@ -43,7 +43,7 @@ public sealed class RewardActions
     private bool Try(Waiting w)
     {
         var r = w.Reward; if (_sim.EnsureOstrich(w.Event.Viewer, urgent: true) is not { Leaving: false, Abducted: false } bird) return false;
-        bool sleeping = bird.InBed; if (!_sim.RequestBehavior(bird.Id, new BehaviorRequest(r.Behavior!, BehaviorPriority.ViewerCommand, "channel points", null, r.Hold ? null : r.Seconds) { Hold = r.Hold })) return false;
+        bool sleeping = bird.InBed; if (!_sim.RequestBehavior(bird.Id, new BehaviorRequest(r.Behavior!, BehaviorPriority.ViewerCommand, "channel points", null, r.Hold ? null : r.Seconds) { Hold = r.Hold })) { _sim.Awaited.Add(bird.Id); return false; }
         // Whoever spends points is awake.
         if (sleeping) bird.Behavior.Forget();
         Resolve(w.Event, r.Behavior!.Replace('_', ' '), true); return true;
@@ -84,5 +84,5 @@ public sealed class LurkCommand
     public void PutToBed(string viewerId, string reason) { if (!_sim.PutToBed(viewerId, reason)) { _pending[viewerId] = _sim.Time + 700; _reasons[viewerId] = reason; } }
     private readonly Dictionary<string, string> _reasons = new();
     public void Reset() { _pending.Clear(); _reasons.Clear(); }
-    public void Tick() { if (_pending.Count == 0) return; foreach (var (id, until) in _pending.ToArray()) if (_sim.Time > until || _sim.Get(id) is null or { Leaving: true } || _sim.PutToBed(id, _reasons.GetValueOrDefault(id, "lurking"))) { _pending.Remove(id); _reasons.Remove(id); } }
+    public void Tick() { if (_pending.Count == 0) return; foreach (var (id, until) in _pending.ToArray()) if (_sim.Time > until || _sim.Get(id) is null or { Leaving: true } || _sim.PutToBed(id, _reasons.GetValueOrDefault(id, "lurking"))) { _pending.Remove(id); _reasons.Remove(id); } else _sim.Awaited.Add(id); }
 }

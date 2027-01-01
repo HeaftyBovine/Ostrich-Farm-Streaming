@@ -59,6 +59,9 @@ public sealed class Locomotion : IAgentBody
     public float Bounce { get; private set; }
     /// <summary>Extra turn while bouncing, for drawing.</summary>
     public float Spin { get; private set; }
+    private const float Hop0 = 0.55f; private float _airTime = Hop0, _lift = Hop0;
+    /// <summary>Somersaults after a really hard bump, for drawing.</summary>
+    public float Tumble { get; private set; }
     public bool Dazed => _air > 0 || _slide.LengthSquared() > 0.09f;
 
     public const float TwirlSeconds = 2.6f; private float _twirl = -1;
@@ -71,10 +74,17 @@ public sealed class Locomotion : IAgentBody
     /// <summary>Only for an ostrich that stands on something with nothing else to do.</summary>
     public bool StartTwirl() { if (!Raised || Hopping || Climbing || Twirling) return false; _twirl = 0; return true; }
 
-    public void Knock(Vector3 push) { push.Y = 0; _slide += push; float m = _slide.Length(); if (m > 11) _slide *= 11 / m; if (_air <= 0) _air = 0.55f; Speed = 0; }
+    public void Knock(Vector3 push) { push.Y = 0; _slide += push; float m = _slide.Length(); if (m > 45) _slide *= 45 / m;
+        // Ordinary bumps make a small hop. What goes beyond is somebody having fun with the settings: higher, longer, head over heels. Nobody is ever hurt.
+        if (_air <= 0) { float wild = Math.Max(0, push.Length() - 11); _lift = Math.Min(22, Hop0 + wild * 0.22f); _airTime = wild > 0 ? Math.Max(Hop0, 2 * MathF.Sqrt(2 * _lift / 14)) : Hop0; _air = _airTime; }
+        Speed = 0; }
 
     /// <summary>Placed by somebody else, at any height. Used by the UFO.</summary>
-    public void Carry(Vector3 p, float yaw) { _path.Clear(); _next = 0; PathPending = false; Arrived = true; Position = p; Yaw = yaw; Speed = 0; Hopping = Climbing = false; Slope = 0; _twirl = -1; }
+    public void Carry(Vector3 p, float yaw) { _path.Clear(); _next = 0; PathPending = false; Arrived = true; Position = p; Yaw = yaw; Speed = 0; Hopping = Climbing = false; Slope = 0; _twirl = -1; _slide = default; _air = Bounce = Spin = Tumble = 0; }
+
+    public const float DropSeconds = 0.75f; private bool _fall;
+    /// <summary>Let go: straight down, with a landing.</summary>
+    public void Drop(Vector3 to) { float h = Position.Y - to.Y; if (h < 0.05f) { Teleport(to); return; } Hop(to); _fall = true; HopProgress = HopLift; _hopSeconds = MathF.Sqrt(2 * h / 9.8f) / (HopLand - HopLift) ; _hopSeconds = Math.Clamp(_hopSeconds, 0.5f, 1.6f); }
 
     public void Teleport(Vector3 p, float? yaw = null)
     {
@@ -92,7 +102,7 @@ public sealed class Locomotion : IAgentBody
     public void Face(Vector3? point) => _face = point;
     public void Climb(IReadOnlyList<Vector3> route) { _climb.Clear(); _climb.AddRange(route); _climbNext = 0; Climbing = route.Count > 0; Hopping = false; Speed = 0; _twirl = -1; }
     /// <summary>A jump. From high up it becomes a longer, fluttering glide.</summary>
-    public void Hop(Vector3 to) { _hopFrom = Position; _hopTo = to; Climbing = false; Slope = 0; _hopSeconds = HopSeconds + Math.Clamp(MathF.Abs(to.Y - Position.Y) - 1.3f, 0, 12) * 0.4f; HopProgress = 0; Hopping = true; Speed = 0; _twirl = -1; }
+    public void Hop(Vector3 to) { _hopFrom = Position; _hopTo = to; Climbing = false; Slope = 0; _hopSeconds = HopSeconds + Math.Clamp(MathF.Abs(to.Y - Position.Y) - 1.3f, 0, 12) * 0.4f; HopProgress = 0; Hopping = true; _fall = false; Speed = 0; _twirl = -1; }
 
     /// <summary>Called when the throttled path queue reaches this ostrich.</summary>
     public void ResolvePath(INavigation nav)
@@ -110,7 +120,13 @@ public sealed class Locomotion : IAgentBody
     public void Repath() { RecoveryAttempts++; Stuck = false; _stuckTime = 0; _stuckAnchor = Position; PathPending = true; }
 
     /// <summary>Returns the distance moved.</summary>
-    public float Step(float dt, Vector3 separation, INavigation nav)
+    /// <summary>Pushed by a body in the way. Stays on walkable ground.</summary>
+    public void Nudge(Vector3 by, INavigation nav) { by.Y = 0; var to = Position + by; Position = nav.IsReady ? nav.ClosestPoint(to) : to; }
+    /// <summary>Where it wants to go right now: the direction to the next corner of its path, or nothing.</summary>
+    public Vector3 Heading { get { if (!HasPath) return default; var d = _path[_next] - Position; d.Y = 0; float l = d.Length(); return l < 0.01f ? default : d / l; } }
+
+    /// <param name="around">Sideways, to walk around somebody.</param>
+    public float Step(float dt, Vector3 separation, INavigation nav, Vector3 around = default)
     {
         if (dt <= 0) return 0;
         if (Climbing)
@@ -134,19 +150,22 @@ public sealed class Locomotion : IAgentBody
             if (!Hopping) { if (_twirl >= 0 && (_twirl += dt / TwirlSeconds) >= 1) _twirl = -1; return 0; }
             HopProgress = MathF.Min(1, HopProgress + dt / _hopSeconds);
             float u = Math.Clamp((HopProgress - HopLift) / (HopLand - HopLift), 0, 1);
+            if (_fall) Position = new Vector3(_hopFrom.X + (_hopTo.X - _hopFrom.X) * u, _hopFrom.Y + (_hopTo.Y - _hopFrom.Y) * u * u, _hopFrom.Z + (_hopTo.Z - _hopFrom.Z) * u); else {
             // A parabola that clears the higher end by 70 cm.
             float peak = MathF.Max(_hopFrom.Y, _hopTo.Y) + 0.7f, mid = 2 * peak - (_hopFrom.Y + _hopTo.Y) / 2, w = 1 - u;
-            Position = new Vector3(_hopFrom.X + (_hopTo.X - _hopFrom.X) * u, w * w * _hopFrom.Y + 2 * w * u * mid + u * u * _hopTo.Y, _hopFrom.Z + (_hopTo.Z - _hopFrom.Z) * u);
+            Position = new Vector3(_hopFrom.X + (_hopTo.X - _hopFrom.X) * u, w * w * _hopFrom.Y + 2 * w * u * mid + u * u * _hopTo.Y, _hopFrom.Z + (_hopTo.Z - _hopFrom.Z) * u); }
             if (HopProgress >= 1) { Hopping = false; Position = _hopTo; _stuckAnchor = Position; _stuckTime = 0; }
             return 0;
         }
         if (Dazed)
         {
-            _air = MathF.Max(0, _air - dt); float u = 1 - _air / 0.55f; Bounce = _air > 0 ? 4 * u * (1 - u) * 0.55f : 0; Spin = _air > 0 ? MathF.Sin(u * MathF.PI) * 0.7f * MathF.Sign(_slide.X + 0.01f) : 0;
-            var from = Position; var to = Position + _slide * dt; Position = nav.IsReady ? nav.ClosestPoint(to) : to;
+            _air = MathF.Max(0, _air - dt); float u = 1 - _air / _airTime; Bounce = _air > 0 ? 4 * u * (1 - u) * _lift : 0; Tumble = _air > 0 && _airTime > Hop0 ? u * MathF.Tau * MathF.Max(1, MathF.Round(_airTime * 0.9f)) : 0; Spin = _air > 0 ? MathF.Sin(u * MathF.PI) * 0.7f * MathF.Sign(_slide.X + 0.01f) : 0;
+            var from = Position;
+            // In short steps, so that even the hardest bump cannot carry anybody to the other side of a fence.
+            int parts = Math.Clamp((int)MathF.Ceiling(_slide.Length() * dt / 0.2f), 1, 12); for (int i = 0; i < parts; i++) { var to = Position + _slide * dt / parts; Position = nav.IsReady ? nav.ClosestPoint(to) : to; }
             // Against a wall the push is used up instead of building up.
             if (Vector3.Distance(from, Position) < _slide.Length() * dt * 0.3f) _slide *= 0.6f;
-            _slide *= MathF.Exp(-3.2f * dt); if (!Dazed) { _slide = default; Bounce = Spin = 0; if (HasPath) Repath(); RecoveryAttempts = 0; }
+            _slide *= MathF.Exp(-3.2f * dt); if (!Dazed) { _slide = default; Bounce = Spin = Tumble = 0; if (HasPath) Repath(); RecoveryAttempts = 0; }
             _stuckAnchor = Position; _stuckTime = 0; return Vector3.Distance(from, Position);
         }
         Vector3 desired = default;
@@ -173,7 +192,7 @@ public sealed class Locomotion : IAgentBody
 
         if (desired != default)
         {
-            var steer = desired + separation * 0.6f;
+            var steer = desired + separation * 0.6f + around;
             if (steer.LengthSquared() < 0.01f) steer = desired;
             float turn = Turn(MathF.Atan2(steer.X, steer.Z), dt, 3.2f + Speed * 0.6f);
             // Slow down for sharp turns instead of skating sideways.

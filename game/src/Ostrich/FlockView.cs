@@ -14,7 +14,7 @@ public sealed partial class FlockView : Node3D
     private readonly Dictionary<string, OstrichView> _views = new();
     private readonly List<Rect2> _placed = new();
     private readonly List<(OstrichView View, Rect2 Rect, float Distance)> _candidates = new();
-    private float _declutterIn;
+    private float _declutterIn, _restyleIn; private bool _faded;
     private FarmSimulation _sim = null!;
     private SettingsService _settings = null!;
     private CameraRig _camera = null!;
@@ -71,12 +71,12 @@ public sealed partial class FlockView : Node3D
     public void Sync(float dt)
     {
         // Channel points and the Ostriches page can give one ostrich another look at any time. Nothing happens for those that stay the same.
-        Restyle(); ulong t = Time.GetTicksUsec(); float full = _settings.Current.Performance.FullAnimationDistance;
-        foreach (var v in _views.Values) v.Sync(dt, _camera.Camera, full);
+        if ((_restyleIn -= dt) <= 0) { _restyleIn = 0.25f; Restyle(); } ulong t = Time.GetTicksUsec(); float full = _settings.Current.Performance.FullAnimationDistance;
+        var planes = new Plane[6]; var sides = _camera.Camera.GetFrustum(); for (int i = 0; i < 6; i++) planes[i] = sides[i]; var eye = _camera.Camera.GlobalPosition; foreach (var v in _views.Values) v.Sync(dt, planes, eye, full);
         // The last star stays solid while the others come back.
         if (Spotlight != null) _star = Spotlight;
         _fade = Mathf.MoveToward(_fade, Spotlight != null ? _settings.Current.Events.SpotlightFade : 0, dt / 0.6f); _styles.SetFade(_fade); if (_fade == 0) _star = null;
-        foreach (var (id, v) in _views) v.Fade(id == _star ? 0 : _fade);
+        if (_fade != 0 || _faded) { foreach (var (id, v) in _views) v.Fade(id == _star ? 0 : _fade); _faded = _fade != 0; }
         if ((_declutterIn -= dt) <= 0) { _declutterIn = 0.2f; Declutter(_camera.Camera, false); if (_bottom != null) Declutter(_bottom, true); }
         SyncMs = SyncMs * 0.95 + (Time.GetTicksUsec() - t) / 1000.0 * 0.05;
     }

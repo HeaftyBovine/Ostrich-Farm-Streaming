@@ -99,8 +99,7 @@ public sealed class BehaviorController(string agentId, BehaviorCatalog catalog, 
 
     public void Tick(float dt, IAgentBody body, IWorldQuery world)
     {
-        foreach (var k in _cooldowns.Keys.ToArray())
-            if ((_cooldowns[k] -= dt) <= 0) _cooldowns.Remove(k);
+        foreach (var (k, left) in _cooldowns) if (left <= dt) _cooldowns.Remove(k); else _cooldowns[k] = left - dt;
 
         if (Current == null) { StartNext(body, world); return; }
         var c = Current;

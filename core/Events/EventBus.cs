@@ -13,7 +13,7 @@ public interface IGameEvent { }
 public sealed class EventBus
 {
     private readonly Dictionary<Type, List<Action<IGameEvent>>> _handlers = new();
-    private readonly ConcurrentQueue<IGameEvent> _inbox = new();
+    private readonly ConcurrentQueue<IGameEvent> _inbox = new(); private Action<IGameEvent>[]? _spare;
 
     /// <summary>Called when a handler throws. One broken subscriber must not stop the others.</summary>
     public Action<Exception, IGameEvent>? OnHandlerError { get; set; }
@@ -32,11 +32,14 @@ public sealed class EventBus
     public void Publish(IGameEvent e)
     {
         if (!_handlers.TryGetValue(e.GetType(), out var list)) return;
-        foreach (var h in list.ToArray())
+        // By number, because a handler may add or end subscriptions while it runs.
+        var now = list.Count <= 64 ? _spare ?? new Action<IGameEvent>[64] : new Action<IGameEvent>[list.Count]; _spare = null; int n = list.Count; list.CopyTo(now);
+        for (int i = 0; i < n; i++)
         {
-            try { h(e); }
+            try { now[i](e); }
             catch (Exception ex) { OnHandlerError?.Invoke(ex, e); }
         }
+        if (now.Length == 64) { Array.Clear(now, 0, n); _spare = now; }
     }
 
     /// <summary>Everything subscribed from now on is forgotten again when the result is disposed, together with events that were not delivered yet.</summary>

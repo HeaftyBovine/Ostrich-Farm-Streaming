@@ -30,6 +30,9 @@ public sealed class Ostrich
     public bool Abducted { get; set; }
     /// <summary>In the streamer's hand.</summary>
     public bool Carried { get; internal set; }
+    internal double NextLook; internal Vector3 Apart, Past;
+    /// <summary>Order of arrival.</summary>
+    internal int Serial { get; init; }
     internal int Setbacks { get; set; }
     internal Vector3 SetbackAt { get; set; }
     internal int LeaveAttempts { get; set; }
@@ -53,7 +56,7 @@ public sealed class FarmSimulation : IWorldQuery
     private readonly EventDeduplicator _dedupe = new();
     private readonly Dictionary<string, Ostrich> _byId = new();
     private readonly List<Ostrich> _list = new();
-    private readonly Queue<Ostrich> _pathQueue = new();
+    private int _serial; private readonly Queue<Ostrich> _pathQueue = new();
     private readonly HashSet<string> _pathQueued = new();
     private readonly LinkedList<ViewerRef> _waiting = new();
     private readonly HashSet<string> _visited = new();
@@ -160,7 +163,7 @@ public sealed class FarmSimulation : IWorldQuery
 
         var o = new Ostrich
         {
-            Profile = profile, Needs = needs, Body = body, Rng = rng, LastActive = Time,
+            Serial = ++_serial, Profile = profile, Needs = needs, Body = body, Rng = rng, LastActive = Time,
             Behavior = new BehaviorController(v.UserId, _behaviors, profile.Personality, needs, rng),
             NextThink = Time + rng.Range(0, 60f / _settings.Performance.AiUpdatesPerMinute), LastThink = Time,
         };
@@ -274,7 +277,9 @@ public sealed class FarmSimulation : IWorldQuery
             if (Time >= o.NextThink) Think(o);
             if (i >= _list.Count || _list[i] != o) continue;
             if (o.Body.PathPending && !o.Body.Raised && _pathQueued.Add(o.Id)) _pathQueue.Enqueue(o);
-            float moved = o.Body.Step(dt, Separation(o), _nav, Around(o));
+            // Looking around 20 times a second is enough to steer. In turns, so that the work is spread out.
+            if (Time >= o.NextLook) { o.NextLook = Time + 0.05 * o.Rng.Range(0.9f, 1.1f); o.Apart = Separation(o); o.Past = Around(o); }
+            float moved = o.Body.Step(dt, o.Apart, _nav, o.Past);
             var st = o.Profile.Stats;
             st.DistanceMeters += moved; st.ActiveSeconds += dt;
             if (o.Behavior.Current is { Phase: BehaviorPhase.Performing, Definition.Resting: true }) st.RestSeconds += dt;
@@ -380,7 +385,7 @@ public sealed class FarmSimulation : IWorldQuery
         {
             if (!Solid(a)) continue; _grid.Query(a.Body.Position, BodyWidth * 1.45f, _near); foreach (var (_, b) in _near)
             {
-                if (a == b || string.CompareOrdinal(a.Id, b.Id) >= 0 || AtGate(a) && AtGate(b)) continue; var d = b.Body.Position - a.Body.Position; d.Y = 0; float len = d.Length(), gap = Room(a, b) - len; if (gap <= 0) continue; var n = len > 0.01f ? d / len : Vector3.UnitX;
+                if (a == b || a.Serial >= b.Serial || AtGate(a) && AtGate(b)) continue; var d = b.Body.Position - a.Body.Position; d.Y = 0; float len = d.Length(), gap = Room(a, b) - len; if (gap <= 0) continue; var n = len > 0.01f ? d / len : Vector3.UnitX;
                 if (Shove(a, b, n) || Shove(b, a, -n)) continue;
                 // Who stands and eats or rests stays put, and the one who is moving gives way.
                 float wa = Firm(a) ? 0.05f : a.Body.HasPath ? 0.6f : 1, wb = Firm(b) ? 0.05f : b.Body.HasPath ? 0.6f : 1, sum = wa + wb; gap = Math.Min(gap, 0.12f);
@@ -392,8 +397,8 @@ public sealed class FarmSimulation : IWorldQuery
     /// <summary>Rather pushes this one aside than walks around it. Not one that eats or rests, and everybody has a while of peace afterwards.</summary>
     private bool Pushy(Ostrich by, Ostrich other)
     {
-        float temper = by.Profile.Personality[Trait.Aggression]; bool Peace(string id) => _shoved.TryGetValue(id, out var last) && Time - last < ShovePause;
-        return temper >= 0.6f && by.Body.Speed >= 1 && temper > other.Profile.Personality[Trait.Aggression] + 0.1f && !other.Body.Dazed && !Firm(other) && other.Behavior.Current is not { Priority: <= BehaviorPriority.MajorEvent } && !Peace(by.Id) && !Peace(other.Id);
+        if (by.Body.Speed < 1) return false; float temper = by.Profile.Personality[Trait.Aggression]; if (temper < 0.6f) return false; bool Peace(string id) => _shoved.TryGetValue(id, out var last) && Time - last < ShovePause;
+        return temper > other.Profile.Personality[Trait.Aggression] + 0.1f && !other.Body.Dazed && !Firm(other) && other.Behavior.Current is not { Priority: <= BehaviorPriority.MajorEvent } && !Peace(by.Id) && !Peace(other.Id);
     }
     private bool Shove(Ostrich by, Ostrich other, Vector3 n)
     {

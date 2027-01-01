@@ -146,15 +146,22 @@ public abstract partial class Page : ScrollContainer
     public void Setup(Services s, Main app, AdminPanel panel)
     {
         (S, App, Panel) = (s, app, panel); HorizontalScrollMode = ScrollMode.Disabled; SizeFlagsVertical = SizeFlags.ExpandFill;
-        var margin = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; margin.AddThemeConstantOverride("margin_right", 14); AddChild(margin); margin.AddChild(_body);
-        _target = _host = _body; Build(); if (Order != null) { _target = _host = _body; var back = Ui.Button("Original order", () => Order = new(), "Puts all parts back where they were", null, "FlatButton"); _body.AddChild(back); OnRefresh(Sort); OnRefresh(() => back.Visible = !Sorted); } Refresh();
-        s.Settings.Changed += Refresh;
+        Visible = false; s.Settings.Changed += Refresh;
+    }
+    private bool _made;
+    /// <summary>Pages are built when they are first needed, or one after the other once the farm is open. That way nobody waits for all of them.</summary>
+    public void Make()
+    {
+        if (_made) return; _made = true; var margin = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; margin.AddThemeConstantOverride("margin_right", 14); AddChild(margin); margin.AddChild(_body);
+        _target = _host = _body; Build(); if (Order != null) { _target = _host = _body; var back = Ui.Button("Original order", () => Order = new(), "Puts all parts back where they were", null, "FlatButton"); _body.AddChild(back); OnRefresh(Sort); OnRefresh(() => back.Visible = !Sorted); } Run();
     }
 
     protected abstract void Build();
-    public void Refresh() { foreach (var r in _refresh) r(); }
+    private void Run() { foreach (var r in _refresh) r(); }
+    /// <summary>Only for the page that is open. The others catch up when they are opened.</summary>
+    public void Refresh() { if (Visible && _made) Run(); }
     /// <summary>Called a few times per second while the page is visible.</summary>
-    public void Live() { foreach (var r in _live) r(); }
+    public void Live() { if (_made) foreach (var r in _live) r(); }
     private int _building; private void Enter(string name, string section, Control row) { int part = _building; _entries.Add(new(name, section, row, _reveal) { Useful = () => On(part) }); }
     protected void OnRefresh(Action a) => _refresh.Add(a);
     protected void OnLive(Action a) => _live.Add(a);

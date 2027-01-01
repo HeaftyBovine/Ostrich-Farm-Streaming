@@ -20,6 +20,9 @@ public sealed partial class AdminPanel : Control
     private Button _broadcast = null!, _events = null!, _eye = null!;
     private Control _empty = null!, _stage = null!, _driveBox = null!;
     private Page _current = null!; private PreviewPane _preview = null!;
+    private VBoxContainer _room = null!; private int _built; private double _rest = 1;
+    /// <summary>Pages that are not in the window do not go with it.</summary>
+    public override void _ExitTree() { foreach (var (p, _) in _pages) if (p.GetParent() == null) { if (p.Header is { } h && h.GetParent() == null) h.QueueFree(); p.QueueFree(); } }
     public void Drive(bool on) { _s.Yard.Yard.Driving = on; if (on) _preview.TakeKeys(); }
     public FindOstrich Finder { get; private set; } = null!; public PreviewPane Preview => _preview;
     private double _tick; private Action _emptyNote = () => { };
@@ -56,7 +59,7 @@ public sealed partial class AdminPanel : Control
             // A folded group shows by its colour that the open page is inside.
             void Fold() { bool shut = set.Current.Layout.Closed.Contains(group); box.Visible = !shut; head.Icon = Icons.Get(shut ? "right" : "down", 13); var c = shut && _current != null && pages.Any(p => p.Item2 == _current) ? Ui.Accent : Ui.Dim; foreach (var k in new[] { "font_color", "icon_normal_color" }) head.AddThemeColorOverride(k, c); }
             _folds.Add(Fold); set.Changed += Fold;
-            foreach (var (icon, p) in pages) { p.Setup(s, app, this); p.Visible = false; if (p.Header is { } h) rcol.AddChild(h); rcol.AddChild(p); var tab = Ui.Button(p.Short, () => { find.Text = ""; Search("", results, find); Open(p); }, null, icon, "NavButton"); tab.Alignment = HorizontalAlignment.Left; tab.ClipText = true; if (p.Short != p.Title) tab.TooltipText = p.Title; box.AddChild(tab); _pages.Add((p, tab)); if (p.Secret) tab.Visible = false; }
+            foreach (var (icon, p) in pages) { p.Setup(s, app, this); _room = rcol; var tab = Ui.Button(p.Short, () => { find.Text = ""; Search("", results, find); Open(p); }, null, icon, "NavButton"); tab.Alignment = HorizontalAlignment.Left; tab.ClipText = true; if (p.Short != p.Title) tab.TooltipText = p.Title; box.AddChild(tab); _pages.Add((p, tab)); if (p.Secret) tab.Visible = false; }
         }
         Resized += Later; set.Changed += Later; _above.Resized += Later; Arrange();
         Open(_pages[0].Page); ShowWorld(); ApplyTheme();
@@ -186,7 +189,7 @@ public sealed partial class AdminPanel : Control
     {
         foreach (var c in results.GetChildren()) { results.RemoveChild(c); c.QueueFree(); }
         text = text.Trim(); results.Visible = text != ""; _current.Visible = text == ""; if (_current.Header is { } own) { if (text != "") own.Visible = false; else _current.Refresh(); } _pageTitle.Text = text == "" ? _current.Title : "Settings"; if (text == "") return;
-        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var (p, _) in _pages) p.Make(); var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var hits = _pages.Where(p => !p.Page.Secret).SelectMany(p => p.Page.Entries.Select(e => (p.Page, Entry: e))).Where(x => words.All(w => $"{x.Entry.Name} {x.Entry.Section} {x.Page.Title}".Contains(w, StringComparison.OrdinalIgnoreCase))).OrderBy(x => x.Entry.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1).Take(14).ToList();
         foreach (var (page, entry) in hits) { var b = Ui.Button($"{entry.Name}   in {page.Title}, {entry.Section}", () => { box.Text = ""; Search("", results, box); Open(page); page.Find(entry); }, null, null, "FlatButton"); b.Alignment = HorizontalAlignment.Left; b.ClipText = true; results.AddChild(b); }
         if (hits.Count == 0) results.AddChild(Ui.Note("Nothing is called that. Try a shorter word, such as \"name\" or \"grass\"."));
@@ -195,13 +198,18 @@ public sealed partial class AdminPanel : Control
     /// <summary>A double click always leads to the ostrich, whatever page is open.</summary>
     public void ShowOstrich(string id) { _s.Flock.Select(id); Open(Ostriches); }
     public Page Showing => _current;
-    public OstrichesPage Ostriches => _pages.Select(p => p.Page).OfType<OstrichesPage>().First();
+    public OstrichesPage Ostriches { get { var p = _pages.Select(p => p.Page).OfType<OstrichesPage>().First(); p.Make(); return p; } }
     public Page OpenPage(string title) { var p = _pages.First(p => p.Page.Title == title).Page; Open(p); return p; }
 
     private void Open(Page page)
     {
-        _current = page; _pageTitle.Text = page.Title;
-        foreach (var (p, tab) in _pages) { p.Visible = p == page; if (p.Header is { } h && p != page) h.Visible = false; tab.ThemeTypeVariation = p == page ? "NavButtonOn" : "NavButton"; }
+        _current = page; _pageTitle.Text = page.Title; page.Make();
+        // Only the open page is part of the window. Hidden ones would still be restyled and laid out with every change.
+        foreach (var (p, tab) in _pages)
+        {
+            p.Visible = p == page; if (p.Header is { } h && p != page) h.Visible = false; bool there = p.GetParent() != null;
+            if (p == page && !there) { if (p.Header is { } own && own.GetParent() == null) _room.AddChild(own); _room.AddChild(p); } else if (p != page && there) { if (p.Header is { } gone) _room.RemoveChild(gone); _room.RemoveChild(p); } tab.ThemeTypeVariation = p == page ? "NavButtonOn" : "NavButton";
+        }
         // The vehicle's page is a surprise: only clicking the vehicle leads there, and it is gone again after leaving.
         foreach (var (p, tab) in _pages) if (p.Secret) tab.Visible = p == page || _s.Yard.Yard.Driving;
         if (page is not VehiclePage) _s.Yard.Select(false);
@@ -218,6 +226,8 @@ public sealed partial class AdminPanel : Control
     public override void _Process(double delta)
     {
         if (_arrange) { _arrange = false; Arrange(); }
+        // The other pages are prepared one at a time, so that opening them is instant later.
+        if (_built < _pages.Count && (_rest -= delta) < 0) { _rest = 0.15; _pages[_built++].Page.Make(); }
         if ((_tick -= delta) > 0) return;
         _tick = 0.25;
         // Nothing to draw while minimised; the broadcast continues unaffected.

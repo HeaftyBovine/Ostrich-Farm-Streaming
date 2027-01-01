@@ -74,7 +74,7 @@ public sealed partial class GodotNavigation : Node3D, INavigation
             _baking = false;
             LastBakeMs = (Time.GetTicksUsec() - t0) / 1000.0;
             if (mesh.GetPolygonCount() == 0) GameLog.Error("Navigation", "Baking produced an empty navigation mesh. The previous one is kept.");
-            else { _mesh = mesh; _region.NavigationMesh = mesh; GameLog.Info("Navigation", $"Navigation mesh ready: {mesh.GetPolygonCount()} polygons."); }
+            else { Rasterize(mesh); _mesh = mesh; _region.NavigationMesh = mesh; GameLog.Info("Navigation", $"Navigation mesh ready: {mesh.GetPolygonCount()} polygons."); }
             if (_again) { _again = false; Rebake(); }
             Baked?.Invoke();
         }));
@@ -96,7 +96,27 @@ public sealed partial class GodotNavigation : Node3D, INavigation
         return path.Count > 0 && NVec.Distance(path[^1], to) < 1.2f;
     }
 
-    public NVec ClosestPoint(NVec p) { var q = NavigationServer3D.MapGetClosestPoint(_map, p.ToGodot()); return new NVec(q.X, 0, q.Z); }
+    // Most questions come from ostriches in the middle of open ground. A map of small squares that lie completely inside the walking area answers
+    // those at once; only the rest asks the navigation server, which goes through every polygon.
+    private const float Square = 0.25f; private bool[] _open = []; private int _wide, _deep; private Vector2 _corner;
+    private void Rasterize(NavigationMesh mesh)
+    {
+        int w = (int)(_world.Size.X / Square) + 1, d = (int)(_world.Size.Y / Square) + 1; var corner = new byte[(w + 1) * (d + 1)]; var v = mesh.GetVertices(); int polygons = mesh.GetPolygonCount();
+        for (int i = 0; i < polygons; i++)
+        {
+            var at = mesh.GetPolygon(i); var p = new Vector2[at.Length]; Vector2 lo = new(1e9f, 1e9f), hi = -lo; for (int k = 0; k < p.Length; k++) { var q = v[at[k]]; p[k] = new Vector2(q.X, q.Z) - _world.Position; lo = lo.Min(p[k]); hi = hi.Max(p[k]); }
+            for (int z = Math.Max(0, (int)(lo.Y / Square)); z <= Math.Min(d, (int)(hi.Y / Square) + 1); z++) for (int x = Math.Max(0, (int)(lo.X / Square)); x <= Math.Min(w, (int)(hi.X / Square) + 1); x++)
+            {
+                var c = new Vector2(x, z) * Square; bool left = true, right = true; for (int k = 0; k < p.Length && (left || right); k++) { var a = p[k]; var b = p[(k + 1) % p.Length]; float s = (b - a).Cross(c - a); if (s < -1e-4f) left = false; if (s > 1e-4f) right = false; } if (left || right) corner[z * (w + 1) + x] = 1;
+            }
+        }
+        // Obstacles are wider than a square, so four good corners mean good ground in between.
+        var open = new bool[w * d]; for (int z = 0; z < d; z++) for (int x = 0; x < w; x++) { int k = z * (w + 1) + x; open[z * w + x] = corner[k] + corner[k + 1] + corner[k + w + 1] + corner[k + w + 2] == 4; }
+        (_wide, _deep, _corner, _open) = (w, d, _world.Position, open);
+    }
+    public bool Inside(NVec p) { float x = (p.X - _corner.X) / Square, z = (p.Z - _corner.Y) / Square; return x >= 0 && z >= 0 && x < _wide && z < _deep && _open[(int)z * _wide + (int)x]; }
+
+    public NVec ClosestPoint(NVec p) { if (Inside(p)) return p with { Y = 0 }; var q = NavigationServer3D.MapGetClosestPoint(_map, p.ToGodot()); return new NVec(q.X, 0, q.Z); }
 }
 
 public static class VectorExtensions

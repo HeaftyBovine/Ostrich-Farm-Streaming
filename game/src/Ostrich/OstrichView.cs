@@ -139,7 +139,8 @@ public sealed partial class OstrichView : OstrichFigure
         foreach (var tag in new[] { _tag, _low }) { if (tag == null) continue; tag.Show(p.DisplayName, _nameSettings.FontSize, _nameSettings.ShowPlates ? _plates.Resolve(p.Plates) : null, _nameSettings.ShowCaptions); if (_faded > 0) tag.Fade(1 - _faded); }
     }
 
-    public void Sync(float dt, Camera3D camera, float fullRateDistance)
+    private static bool InView(Plane[] planes, Vector3 at, float reach) { foreach (var p in planes) if (p.DistanceTo(at) > reach) return false; return true; }
+    public void Sync(float dt, Plane[] planes, Vector3 camera, float fullRateDistance)
     {
         var b = Bird.Body;
         Update();
@@ -154,8 +155,8 @@ public sealed partial class OstrichView : OstrichFigure
         // Time always advances, so skipped birds stay in step with their movement when they are next posed.
         _pending += dt;
         var eye = Position + Vector3.Up * 1.4f;
-        bool visible = camera.IsPositionInFrustum(eye) || camera.IsPositionInFrustum(Position) || camera.IsPositionInFrustum(eye + Vector3.Up * 1.4f);
-        int every = !visible ? 12 : camera.GlobalPosition.DistanceTo(eye) > fullRateDistance ? 3 : 1;
+        bool visible = InView(planes, eye, 1.6f);
+        int every = !visible ? 12 : camera.DistanceTo(eye) > fullRateDistance ? 3 : 1;
         if (b.Raised || b.Dazed || Bird.Abducted || Bird.Carried || _low != null && b.Position.Z > 1) every = 1;
         if (++_skip % every != 0) return;
         Animate(_pending); _pending = 0;

@@ -11,10 +11,12 @@ public sealed class ValueSet<TKey> where TKey : struct, Enum
 
     public float this[TKey k]
     {
-        get => _v[Convert.ToInt32(k)];
-        set => _v[Convert.ToInt32(k)] = float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 0.5f;
+        // Without Convert, which would make a new object for every look.
+        get => _v[At(k)];
+        set => _v[At(k)] = float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 0.5f;
     }
 
+    private static int At(TKey k) => System.Runtime.CompilerServices.Unsafe.As<TKey, int>(ref k);
     public static IReadOnlyList<TKey> All => Keys;
     public Dictionary<string, float> ToMap() => Keys.ToDictionary(k => k.ToString(), k => this[k]);
 

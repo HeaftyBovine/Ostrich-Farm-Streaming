@@ -34,7 +34,7 @@ public sealed partial class AdminPanel : Control
         root.AddChild(new Splitter(true, true, () => _side.Size.X, v => set.Change(x => x.Layout.Navigation = Math.Clamp(v, NavMin, NavMax)), () => set.Change(x => x.Layout.Navigation = 0)));
 
         // Each column scrolls for itself. Otherwise the tallest one would push the lower end of all three out of a small window.
-        _middle = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill }; root.AddChild(_middle); var centre = Margin(7, 14); centre.SizeFlagsHorizontal = SizeFlags.ExpandFill; centre.SizeFlagsVertical = SizeFlags.ExpandFill; _middle.AddChild(centre); _middle.Resized += Arrange; _centre = new VBoxContainer(); _centre.AddThemeConstantOverride("separation", 6); centre.AddChild(_centre); var above = new VBoxContainer(); above.AddThemeConstantOverride("separation", 10); _centre.AddChild(above); _above = above;
+        _middle = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill }; root.AddChild(_middle); var centre = Margin(7, 14); centre.SizeFlagsHorizontal = SizeFlags.ExpandFill; centre.SizeFlagsVertical = SizeFlags.ExpandFill; _middle.AddChild(centre); _middle.Resized += Later; _centre = new VBoxContainer(); _centre.AddThemeConstantOverride("separation", 6); centre.AddChild(_centre); var above = new VBoxContainer(); above.AddThemeConstantOverride("separation", 10); _centre.AddChild(above); _above = above;
         BuildTop(above); BuildPreview(above); BuildCameraBar(above); BuildStageBar(above);
         _centre.AddChild(_split = new Splitter(false, true, () => _holder.Size.Y, v => set.Change(x => x.Layout.Preview = Math.Clamp(v, PreviewMin, MostPreview)), () => set.Change(x => x.Layout.Preview = 0)));
         var board = new ActivityBoard { SizeFlagsVertical = SizeFlags.ExpandFill }; _centre.AddChild(board); board.Setup(s);
@@ -55,7 +55,7 @@ public sealed partial class AdminPanel : Control
             _folds.Add(Fold); set.Changed += Fold;
             foreach (var (icon, p) in pages) { p.Setup(s, app, this); p.Visible = false; if (p.Header is { } h) rcol.AddChild(h); rcol.AddChild(p); var tab = Ui.Button(p.Short, () => { find.Text = ""; Search("", results, find); Open(p); }, null, icon, "NavButton"); tab.Alignment = HorizontalAlignment.Left; tab.ClipText = true; if (p.Short != p.Title) tab.TooltipText = p.Title; box.AddChild(tab); _pages.Add((p, tab)); if (p.Secret) tab.Visible = false; }
         }
-        Resized += Arrange; set.Changed += Arrange; _above.Resized += Arrange; Arrange();
+        Resized += Later; set.Changed += Later; _above.Resized += Later; Arrange();
         Open(_pages[0].Page); ShowWorld(); ApplyTheme();
 
         nav.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12), SizeFlagsVertical = SizeFlags.ExpandFill }); var made = Ui.Label("  Made by TooManyHooks", Ui.Dim, 13); nav.AddChild(made); nav.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -87,7 +87,12 @@ public sealed partial class AdminPanel : Control
     private const float NavMin = 150, NavMax = 420, SettingsMin = 432, CentreMin = 470, PreviewMin = 120, BoardMin = 130;
     private PanelContainer _side = null!, _right = null!; private ScrollContainer _middle = null!; private VBoxContainer _centre = null!, _above = null!; private Control _holder = null!, _split = null!; private readonly List<Action> _folds = new();
     private float MostSettings => Math.Max(SettingsMin, Size.X - _side.CustomMinimumSize.X - CentreMin);
-    private float MostPreview => Math.Max(PreviewMin, Tall - (_above.Size.Y - _holder.Size.Y) - BoardMin - 24);
+    private float MostPreview => Math.Max(PreviewMin, Tall - Around - BoardMin - 24);
+    /// <summary>The height of everything above the activity list except the preview. Taken from what the parts need, not from their present size: that still belongs to the previous arrangement.</summary>
+    private float Around => _above.GetCombinedMinimumSize().Y - (_holder.Visible ? _holder.GetCombinedMinimumSize().Y : 0);
+    /// <summary>Arranging changes sizes, and changed sizes ask for arranging. Once per picture at most, so this can never go round in circles and fill the engine's queue.</summary>
+    private void Later() => _arrange = true;
+    private bool _arrange;
 
     /// <summary>What the middle column has without scrolling.</summary>
     private float Tall => _middle.Size.Y - 28;
@@ -208,6 +213,7 @@ public sealed partial class AdminPanel : Control
 
     public override void _Process(double delta)
     {
+        if (_arrange) { _arrange = false; Arrange(); }
         if ((_tick -= delta) > 0) return;
         _tick = 0.25;
         // Nothing to draw while minimised; the broadcast continues unaffected.

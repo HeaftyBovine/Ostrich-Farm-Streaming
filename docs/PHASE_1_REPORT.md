@@ -1,5 +1,9 @@
 # Progress report
 
+## Update: version 1.0.0-rc.3, 31 December 2026
+
+The first crash on the streaming PC: version rc.2 closed at "Setting up the controls". Repeated here with the settings from that PC. The layout of the control window went round in circles when the saved height of the preview did not fit, until the engine's queue was full. It is now worked out from what the parts need, once per picture at most. The acceptance run tries twelve combinations of window size and saved layout. The log is written at once, because all logs of the crash were empty.
+
 ## Update: version 1.0.0-rc.2, 31 December 2026
 
 A test version, not 1.0 yet. The number goes on from 1.0.0-rc.1 so that the installed app can update to it.

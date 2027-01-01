@@ -5,7 +5,7 @@ Made by **TooManyHooks**.
 
 ![The Welcome page](docs/welcome.jpg)
 
-Status: **version 1.0.0-rc.2**, a test version before the first test on a real stream. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. See `docs/PHASE_1_REPORT.md`.
+Status: **version 1.0.0-rc.3**, a test version before the first test on a real stream. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. See `docs/PHASE_1_REPORT.md`.
 
 ## Install (Windows 10 or 11, 64-bit)
 

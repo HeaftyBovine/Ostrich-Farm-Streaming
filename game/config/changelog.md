@@ -1,5 +1,11 @@
 # Update log
 
+## 1.0.0-rc.3, 31 December 2026
+
+### Fixed
+- The app closed without a word at "Setting up the controls" if the farm preview had been made taller than the window has room for.
+- The log is now written at once, so it also tells what happened before a crash.
+
 ## 1.0.0-rc.2, 31 December 2026
 
 Still a test version on the way to 1.0.

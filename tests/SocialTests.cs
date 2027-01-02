@@ -83,6 +83,7 @@ public class BubbleTests
 
 public class CrowdTests
 {
+    public void Waiting_viewer_who_finds_a_place_gets_one_ostrich() { var w = new World(s => { s.Population.MaxActive = 2; s.Population.WhenFull = PopulationPolicy.Queue; }); w.Chat("a"); w.Chat("b"); w.Run(1); w.Chat("c"); w.Run(1); Check.Equal(1, w.Sim.WaitingCount, "waits"); w.Sim.Remove("a"); w.Sim.Remove("b"); w.Chat("c"); w.Run(2); Check.True(w.Sim.Flock.Count == 1 && w.Sim.WaitingCount == 0, $"{w.Sim.Flock.Count} ostriches"); }
     public void Nobody_walks_through_anybody()
     {
         var w = new World(); int shoves = 0; w.Bus.Subscribe<OstrichShoved>(_ => shoves++); for (int i = 0; i < 40; i++) w.Chat($"{i}"); w.Run(90); w.Log.Clear(); long pairs = 0, deep = 0, touching = 0; float worst = 9; for (int i = 0; i < 20 * 60 * 30; i++)
@@ -127,4 +128,19 @@ public class DriveTests
         var y = Make(Hills); for (int i = 0; i < 300; i++) { var o = new YardObject { Id = "o" + i, Type = "crate", Kind = YardKind.Push, Home = new(40 + i % 20, 0, i / 20) }; Yard.Repair(o); y.Objects.Add(o); } y.Steer = 1; for (int i = 0; i < 60; i++) y.Tick(1 / 60f); y.Driving = false; for (int i = 0; i < 900; i++) y.Tick(1 / 60f); Check.True(y.Asleep, "asleep");
         var c = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 100000; i++) y.Tick(1 / 60f); double park = c.Elapsed.TotalMicroseconds / 100000; y.Driving = true; y.Throttle = 1; c.Restart(); for (int i = 0; i < 2000; i++) y.Tick(1 / 60f); Check.Info = $"{park:0.000} microseconds per picture parked, {c.Elapsed.TotalMicroseconds / 2000:0} driving"; Check.True(park < 1, Check.Info);
     }
+}
+
+public class SavedSettingsTests
+{
+    private static string Write(GameSettings s) => System.Text.Json.JsonSerializer.Serialize(s, Json.Options);
+    public void Every_section_survives_a_restart()
+    {
+        var a = new GameSettings(); var b = new GameSettings(); int n = 0;
+        foreach (var s in typeof(GameSettings).GetProperties().Where(p => p.CanWrite)) foreach (var p in s.PropertyType.GetProperties().Where(p => p.CanWrite && p.PropertyType == typeof(bool))) { p.SetValue(s.GetValue(a), !(bool)p.GetValue(s.GetValue(a))!); n++; }
+        a.Normalize(); Check.Equal(0, b.Restore(Write(a)).Count, "lost"); Check.Equal(Write(a), Write(b), "the same"); var c = new GameSettings(); a.CopyTo(c); Check.True(typeof(GameSettings).GetProperties().Where(p => p.CanWrite).All(p => ReferenceEquals(p.GetValue(a), p.GetValue(c))), "every section is handed over"); Check.Info = $"{n} switches";
+    }
+    public void One_unreadable_section_does_not_cost_the_others() { var s = new GameSettings(); var lost = s.Restore("""{"chat":{"stay":"forTomorrow"},"vehicle":{"topSpeed":33,"wings":true},"later":{"x":1}}"""); Check.True(lost.SequenceEqual(["Chat"]) && s.Vehicle.TopSpeed == 33 && s.Chat.Seconds == 8, string.Join(",", lost)); Check.Throws<ConfigException>(() => s.Restore("[1]"), "not settings"); }
+    public void Impossible_values_are_mended() { var s = new GameSettings(); s.Chat.Stay = (ChatStay)9; s.Graphics.Fog = float.NaN; s.Fonts.Names = null!; s.Alerts.Background = "puce"; s.Social = null!; var f = s.Normalize(); Check.True(f.Count >= 5 && s.Chat.Stay == ChatStay.ForTime && s.Fonts.Names == "" && s.Alerts.Background == new AlertSettings().Background && s.Social != null, string.Join(", ", f)); Write(s); }
+    public void One_bad_reward_or_alert_does_not_cost_the_others() { var l = Json.SavedList<OstrichFarm.Core.Alerts.OwnRedeem>("""[{"title":"Hydrate"},{"title":5},{"title":"Stretch","new":1}]""", "x"); Check.Equal(2, l.Count, "kept"); }
+    public void Broken_names_never_get_in() { foreach (var n in new[] { "a\uD83D", "\uDC00b", "\u202Eevil", "\0", "  " }) { var v = new ViewerRef("7", n); Check.True(v.DisplayName.Length > 0 && v.DisplayName.EnumerateRunes().All(r => r.Value >= 32) && !v.DisplayName.Any(char.IsSurrogate), n); } Check.Equal("日本語 Name_1", new ViewerRef("7", "日本語 Name_1").DisplayName, "ordinary"); }
 }

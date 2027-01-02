@@ -28,7 +28,7 @@ public sealed class OwnRedeems
         title = title.Trim(); if (title.Length is 0 or > 45) return "Enter the name of the reward exactly as it is on Twitch."; if (At(title) >= 0) return "This reward is already in the list."; if (_all.Count >= Limit) return $"There can be {Limit} at most."; _all.Add(new() { Title = title }); Tell(); return null;
     }
     public void Remove(string title) { if (_all.RemoveAll(r => Same(r.Title, title)) > 0) Tell(); }
-    public void Read(string json) => _all = Json.Parse<List<OwnRedeem>>(json, "own redeems").Where(r => r.Title.Trim() != "").DistinctBy(r => r.Title.Trim().ToLowerInvariant()).Take(Limit).ToList();
+    public void Read(string json) => _all = Json.SavedList<OwnRedeem>(json, "own redeems").Where(r => r.Title.Trim() != "").DistinctBy(r => r.Title.Trim().ToLowerInvariant()).Take(Limit).ToList();
     /// <summary>Remembers who listens now. The result removes everybody who came later.</summary>
     public Action Scope() { var c = Changed; return () => Changed = c; }
     private void Tell() => Changed?.Invoke(JsonSerializer.Serialize(_all, Json.Options));

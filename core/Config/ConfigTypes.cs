@@ -19,6 +19,27 @@ public static class Json
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
+    private static readonly JsonSerializerOptions Kind = new(Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
+    /// <summary>For what the app has saved itself. A version that knows more or less than this one must not cost anybody their data, so unknown fields are skipped.</summary>
+    public static T Saved<T>(string json, string source)
+    {
+        try { return JsonSerializer.Deserialize<T>(json, Kind) ?? throw new ConfigException($"{source}: nothing was saved"); }
+        catch (JsonException e) { throw new ConfigException($"{source}: {e.Message}"); }
+    }
+    public static object Saved(string json, Type type, string source)
+    {
+        try { return JsonSerializer.Deserialize(json, type, Kind) ?? throw new ConfigException($"{source}: nothing was saved"); }
+        catch (JsonException e) { throw new ConfigException($"{source}: {e.Message}"); }
+    }
+    /// <summary>One entry that cannot be read does not take the others with it.</summary>
+    public static List<T> SavedList<T>(string json, string source)
+    {
+        var all = new List<T>(); System.Text.Json.Nodes.JsonNode? root; try { root = System.Text.Json.Nodes.JsonNode.Parse(json); } catch (JsonException e) { throw new ConfigException($"{source}: {e.Message}"); }
+        if (root is not System.Text.Json.Nodes.JsonArray list) throw new ConfigException($"{source}: a list was expected");
+        foreach (var x in list) try { if (x != null && x.Deserialize<T>(Kind) is { } v) all.Add(v); } catch (JsonException) { }
+        if (all.Count == 0 && list.Count > 0) throw new ConfigException($"{source}: no entry could be read"); return all;
+    }
+
     public static T Parse<T>(string json, string source)
     {
         try { return JsonSerializer.Deserialize<T>(json, Options) ?? throw new ConfigException($"{source}: file is empty"); }

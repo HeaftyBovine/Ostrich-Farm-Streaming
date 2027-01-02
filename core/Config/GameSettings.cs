@@ -46,10 +46,42 @@ public sealed class GameSettings
 
     public GameSettings Clone() => Json.Parse<GameSettings>(System.Text.Json.JsonSerializer.Serialize(this, Json.Options), "settings");
 
+    private static readonly System.Reflection.PropertyInfo[] Sections = typeof(GameSettings).GetProperties().Where(p => p.CanWrite && p.PropertyType.IsClass && p.PropertyType != typeof(string)).ToArray();
+    private static readonly (System.Reflection.PropertyInfo Section, System.Reflection.PropertyInfo Value, object? Standard)[] Simple = Plain().ToArray();
+    private static IEnumerable<(System.Reflection.PropertyInfo, System.Reflection.PropertyInfo, object?)> Plain()
+    {
+        foreach (var s in Sections) { var fresh = Activator.CreateInstance(s.PropertyType); foreach (var p in s.PropertyType.GetProperties()) if (p.CanWrite && p.GetIndexParameters().Length == 0 && (p.PropertyType.IsEnum || p.PropertyType == typeof(float) || p.PropertyType == typeof(string))) yield return (s, p, p.GetValue(fresh)); }
+    }
+    /// <summary>Takes over what was saved, section by section. One that cannot be read keeps its standard values, and its name is returned.</summary>
+    public List<string> Restore(string json)
+    {
+        System.Text.Json.Nodes.JsonObject? root; try { root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject; } catch (System.Text.Json.JsonException e) { throw new ConfigException($"saved settings: {e.Message}"); }
+        if (root == null) throw new ConfigException("saved settings: an object was expected"); var lost = new List<string>();
+        foreach (var s in Sections)
+        {
+            if (root[System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(s.Name)] is not { } part) continue;
+            try { s.SetValue(this, Json.Saved(part.ToJsonString(), s.PropertyType, s.Name)); } catch (ConfigException) { lost.Add(s.Name); }
+        }
+        return lost;
+    }
+    /// <summary>Hands every section over to another set of settings.</summary>
+    public void CopyTo(GameSettings other) { foreach (var p in typeof(GameSettings).GetProperties()) if (p.CanWrite) p.SetValue(other, p.GetValue(this)); }
+    /// <summary>What no range can express: choices that do not exist, numbers that are none, and colours that are none. One such value would keep everything from being saved.</summary>
+    private void Mend(List<string> fixes)
+    {
+        foreach (var s in Sections) if (s.GetValue(this) == null) { s.SetValue(this, Activator.CreateInstance(s.PropertyType)); fixes.Add(s.Name); }
+        foreach (var (s, p, standard) in Simple)
+        {
+            var at = s.GetValue(this); var v = p.GetValue(at);
+            bool bad = p.PropertyType.IsEnum ? !Enum.IsDefined(p.PropertyType, v!) : v is float n ? !float.IsFinite(n) : v == null ? standard != null : (standard is string { Length: 7 } c && c[0] == '#' || p.Name.EndsWith("Color")) && !Equals(v, standard) && !System.Text.RegularExpressions.Regex.IsMatch((string)v, "^#[0-9A-Fa-f]{6}$");
+            if (bad) { p.SetValue(at, standard); fixes.Add($"{s.Name}.{p.Name}"); }
+        }
+    }
+
     /// <summary>Forces every value into a usable range. Returns the names of the values that were corrected.</summary>
     public List<string> Normalize()
     {
-        var fixes = new List<string>();
+        var fixes = new List<string>(); Mend(fixes);
         int I(string n, int v, int lo, int hi) { int c = Math.Clamp(v, lo, hi); if (c != v) fixes.Add(n); return c; }
         float F(string n, float v, float lo, float hi) { float c = float.IsFinite(v) ? Math.Clamp(v, lo, hi) : lo; if (c != v) fixes.Add(n); return c; }
         var b = Broadcast; var p = Population; var q = Performance; var s = Storage;

@@ -6,7 +6,11 @@ namespace OstrichFarm.Core.Events;
 public enum EventOrigin { Twitch, Simulated, Administrator }
 
 /// <summary>A chatter. UserId is the permanent key; DisplayName may change at any time.</summary>
-public readonly record struct ViewerRef(string UserId, string DisplayName);
+public readonly record struct ViewerRef(string UserId, string DisplayName)
+{
+    /// <summary>Names come from outside. Broken or invisible characters in one could even bring the text drawing down, so they never get any further than this.</summary>
+    public string DisplayName { get; init; } = Simulation.SpeechText.Clean(DisplayName, 50, "") is { Length: > 0 } name ? name : Simulation.SpeechText.Clean(UserId, 50, "");
+}
 
 // Inbound: raised by an event source (simulator today, Twitch EventSub in Phase 2).
 public sealed record ViewerChatted(string MessageId, ViewerRef Viewer, string Text, EventOrigin Origin) : IGameEvent

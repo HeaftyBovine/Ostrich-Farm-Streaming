@@ -115,5 +115,5 @@ public sealed class RewardBook
     private void Set(Reward[] all) { _all = all; Changed?.Invoke(Write()); }
     public string Write() => JsonSerializer.Serialize(_all, Json.Options);
     /// <summary>Loads a saved list. Entries whose item no longer exists are switched off, not dropped.</summary>
-    public void Read(string json) { var l = Json.Parse<List<Reward>>(json, "saved rewards"); _all = l.Where(r => r.Id != "").DistinctBy(r => r.Id).Select(r => _check(r) == null ? r : r with { Enabled = false }).Take(Limit).ToArray(); }
+    public void Read(string json) { var l = Json.SavedList<Reward>(json, "saved rewards"); _all = l.Where(r => r.Id != "").DistinctBy(r => r.Id).Select(r => _check(r) == null ? r : r with { Enabled = false }).Take(Limit).ToArray(); }
 }

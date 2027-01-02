@@ -71,6 +71,7 @@ public sealed partial class GodotNavigation : Node3D, INavigation
         ulong t0 = Time.GetTicksUsec();
         NavigationServer3D.BakeFromSourceGeometryDataAsync(mesh, src, Callable.From(() =>
         {
+            if (_gone || !IsInstanceValid(_region)) return; // the farm was closed in the meantime
             _baking = false;
             LastBakeMs = (Time.GetTicksUsec() - t0) / 1000.0;
             if (mesh.GetPolygonCount() == 0) GameLog.Error("Navigation", "Baking produced an empty navigation mesh. The previous one is kept.");
@@ -80,6 +81,7 @@ public sealed partial class GodotNavigation : Node3D, INavigation
         }));
     }
 
+    private bool _gone; public override void _ExitTree() => _gone = true;
     public override void _PhysicsProcess(double delta)
     {
         // The server publishes a new region on its next sync, which is later than the bake callback.

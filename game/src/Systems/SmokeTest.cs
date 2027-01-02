@@ -32,7 +32,7 @@ public sealed partial class SmokeTest : Node
 
     private async Task Run()
     {
-        try { await Open(); await Steps(); if (!Args.Has("pictures-only")) { await Barn(); await Again(); } }
+        try { await Open(); if (int.TryParse(Args.Value("monkey"), out int rounds) || Args.Has("endurance")) { if (Args.Has("endurance")) await Endurance(); else await Monkey(rounds); File.WriteAllLines(Path.Combine(_dir, "report.txt"), _report); _app.Shutdown(_failed == 0 ? 0 : 1); return; } await Steps(); if (!Args.Has("pictures-only")) { await Barn(); await Again(); } }
         catch (Exception e) { Check("Run completed without an exception", false, e.ToString()); }
         File.WriteAllLines(Path.Combine(_dir, "report.txt"), _report);
         _app.Shutdown(_failed == 0 ? 0 : 1);

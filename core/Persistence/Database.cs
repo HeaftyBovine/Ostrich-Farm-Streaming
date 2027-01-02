@@ -114,8 +114,8 @@ public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IRelatio
                 """, r => new OstrichProfile
             {
                 ViewerId = r.Text(0), DisplayName = r.Text(1), FirstSeen = Time(r.Text(2)), LastSeen = Time(r.Text(3)),
-                Appearance = Json.Parse<Appearance>(r.Text(4), "appearance"),
-                Personality = ValueSet<Trait>.FromMap(Json.Parse<Dictionary<string, float>>(r.Text(5), "personality")),
+                Appearance = Json.Saved<Appearance>(r.Text(4), "appearance"),
+                Personality = ValueSet<Trait>.FromMap(Json.Saved<Dictionary<string, float>>(r.Text(5), "personality")),
                 Stats = new OstrichStats { Visits = (int)r.Long(6), ActiveSeconds = r.Double(7), RestSeconds = r.Double(8), DistanceMeters = r.Double(9), Meals = (int)r.Long(10), Drinks = (int)r.Long(11), Dances = (int)r.Long(12) },
             }, viewerId).FirstOrDefault();
             if (p != null)
@@ -140,12 +140,12 @@ public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IRelatio
     /// <summary>Copies changed profiles now and writes them in the background.</summary>
     public void SaveAsync()
     {
-        List<object?[][]> rows; var wardrobes = new List<(string Viewer, List<object?[]> Items)>();
+        List<object?[][]> rows; List<OstrichProfile> saving; var wardrobes = new List<(string Viewer, List<object?[]> Items)>();
         var plates = new List<(object?[] Display, List<object?[]> Owned)>();
         lock (_memory)
         {
             if (_dirty.Count == 0) return;
-            rows = _dirty.Select(ToRows).ToList();
+            saving = _dirty.ToList(); rows = _dirty.Select(ToRows).ToList();
             foreach (var p in _dirty.Where(p => p.Wardrobe.Version != p.Wardrobe.SavedVersion))
             {
                 var worn = p.Wardrobe.Worn.ToDictionary(w => w.Value, w => w.Key);
@@ -178,7 +178,11 @@ public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IRelatio
                 _db.Execute("DELETE FROM cosmetics WHERE viewer_id=?", viewer);
                 foreach (var i in items) _db.Execute("INSERT INTO cosmetics(viewer_id,item_id,worn_in,unlocked_at,source) VALUES (?,?,?,?,?)", i);
             }
-        }), () => LastSave = DateTime.Now);
+        }), () => LastSave = DateTime.Now, () =>
+        {
+            // A full disk or a locked file: everything is tried again with the next save.
+            lock (_memory) foreach (var p in saving) { p.Wardrobe.SavedVersion = p.Plates.SavedVersion = -1; _dirty.Add(p); }
+        });
     }
 
     private static object?[][] ToRows(OstrichProfile p) =>
@@ -209,7 +213,7 @@ public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IRelatio
     public List<(string At, string Message, bool Accepted)> RecentRedemptions(int limit) { lock (_gate) return _db.Query("SELECT at, message, accepted FROM redemptions ORDER BY at DESC LIMIT ?", r => (r.Text(0), r.Text(1), r.Long(2) != 0), limit); }
 
     public List<Relation> Relations(string id) { lock (_gate) return _db.Query("SELECT viewer_a, viewer_b, points, at FROM relationships WHERE viewer_a=?1 UNION ALL SELECT viewer_a, viewer_b, points, at FROM relationships WHERE viewer_b=?2", r => new Relation(r.Text(0), r.Text(1), (int)r.Long(2), Time(r.Text(3))), id, id); }
-    public void Save(Relation r) => Enqueue(() => _db.Execute("INSERT OR REPLACE INTO relationships VALUES (?,?,?,?)", r.A, r.B, r.Points, Time(r.At)));
+    public void Save(Relation r) { if (r.A != r.B) Enqueue(() => _db.Execute("INSERT OR REPLACE INTO relationships VALUES (?,?,?,?)", r.A, r.B, r.Points, Time(r.At))); }
     public void Forget(string a, string b) => Enqueue(() => _db.Execute("DELETE FROM relationships WHERE viewer_a=? AND viewer_b=?", a, b));
 
     public int ViewerCount() { lock (_gate) return (int)_db.Query("SELECT count(*) FROM viewers", r => r.Long(0))[0]; }
@@ -221,7 +225,7 @@ public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IRelatio
 
     public List<CameraPresetConfig> CameraPresets(string scene)
     {
-        lock (_gate) return _db.Query("SELECT value FROM camera_presets WHERE scene_id=? ORDER BY name", r => Json.Parse<CameraPresetConfig>(r.Text(0), "camera preset"), scene);
+        lock (_gate) return _db.Query("SELECT value FROM camera_presets WHERE scene_id=? ORDER BY name", r => Json.Saved<CameraPresetConfig>(r.Text(0), "camera preset"), scene);
     }
     public void SaveCameraPreset(string scene, CameraPresetConfig p) => Enqueue(() => _db.Execute("INSERT OR REPLACE INTO camera_presets VALUES (?,?,?)", scene, p.Name, JsonSerializer.Serialize(p, Json.Options)));
     public void DeleteCameraPreset(string scene, string name) => Enqueue(() => _db.Execute("DELETE FROM camera_presets WHERE scene_id=? AND name=?", scene, name));
@@ -261,10 +265,19 @@ public sealed class Database : IProfileStore, IRedemptionLog, IRaidLog, IRelatio
 
     // ---- Worker ----------------------------------------------------------------------------------
 
-    private void Enqueue(Action work, Action? done = null)
+    private void Enqueue(Action work, Action? done = null, Action? failed = null)
     {
         if (_disposed) return;
-        _work.Add(() => { lock (_gate) work(); done?.Invoke(); });
+        _work.Add(() =>
+        {
+            for (int tries = 1; ; tries++)
+            {
+                try { lock (_gate) work(); done?.Invoke(); return; }
+                // Another program, such as a virus scanner or a backup, may hold the file for a moment.
+                catch (Exception) when (tries < 3) { Thread.Sleep(150); }
+                catch (Exception) { failed?.Invoke(); throw; }
+            }
+        });
     }
 
     private void Run()

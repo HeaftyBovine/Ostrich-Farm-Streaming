@@ -324,7 +324,7 @@ public sealed partial class PreviewPane : AspectRatioContainer
 
     private void Carry(float dt)
     {
-        bool down = Input.IsMouseButtonPressed(MouseButton.Left) || Test;
+        bool down = (Input.IsMouseButtonPressed(MouseButton.Left) || Test) && _view.IsVisibleInTree() && _view.Size is { X: > 8, Y: > 8 };
         if (_grip != null)
         {
             _gripTime += dt; if (!down) _grip = null;

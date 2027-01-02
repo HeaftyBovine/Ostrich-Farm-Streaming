@@ -57,7 +57,7 @@ public sealed partial class FlockView : Node3D
 
     private void Add(string id)
     {
-        if (_views.ContainsKey(id) || _sim.Get(id) is not { } bird) return;
+        if (_sim.Get(id) is not { } bird) return; if (_views.TryGetValue(id, out var old)) { if (old.Bird == bird) return; _views.Remove(id); old.QueueFree(); }
         var v = new OstrichView(); v.Setup(bird, _model, LookOf(bird.Profile), _assets, _catalog, _plates, _art); v.ApplySettings(_settings.Current.Nameplates);
         AddChild(v); v.SetBottomName(_bottom != null); _views[id] = v;
     }
@@ -66,6 +66,8 @@ public sealed partial class FlockView : Node3D
     {
         if (SelectedId == id) Select(null);
         if (_views.Remove(id, out var v)) v.QueueFree();
+        // Somebody may have come back in the very moment of leaving, before this was told that they had left.
+        Add(id);
     }
 
     public void Sync(float dt)

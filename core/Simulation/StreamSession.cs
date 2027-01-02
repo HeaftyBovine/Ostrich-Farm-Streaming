@@ -24,7 +24,7 @@ public sealed class StreamSession(EventBus bus, FarmSimulation sim, Func<string?
     public void Open(LiveInfo? live)
     {
         Began = _clock(); Stream = null; Returned = 0; if (live is not { Live: true, Started: { } start }) return;
-        Stream = start; Began = start; Saved? old = null; try { if (load() is { } json) old = Json.Parse<Saved>(json, "saved session"); } catch (ConfigException) { }
+        Stream = start; Began = start; Saved? old = null; try { if (load() is { } json) old = Json.Saved<Saved>(json, "saved session"); } catch (ConfigException) { }
         if (old != null && Same(old.Stream, start)) { if (old.Began > Began) Began = old.Began; foreach (var v in present(Began).Reverse()) if (sim.EnsureOstrich(v) != null) Returned++; }
         Save();
     }

@@ -90,7 +90,7 @@ public sealed class SocialLife
     public IEnumerable<Relation> Of(string id) => Known(id).Values.OrderByDescending(r => r.Points);
     public RelationLevel? LevelOf(int points) => _levels.At(points); public RelationLevel? After(int points) => _levels.Levels.FirstOrDefault(l => l.Points > points);
     /// <summary>Changed by the streamer.</summary>
-    public void Set(string a, string b, int points) { if (points > 0) Put(Pair(a, b, points)); else { Known(a).Remove(b); Known(b).Remove(a); var r = Pair(a, b, 0); _store.Forget(r.A, r.B); } }
+    public void Set(string a, string b, int points) { if (a == b) return; if (points > 0) Put(Pair(a, b, points)); else { Known(a).Remove(b); Known(b).Remove(a); var r = Pair(a, b, 0); _store.Forget(r.A, r.B); } }
 
     /// <summary>
     /// Asked each time an ostrich has to think of something to do. The closest friend present decides how likely it is that it looks for company,

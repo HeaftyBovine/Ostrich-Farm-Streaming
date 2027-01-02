@@ -120,7 +120,8 @@ public sealed class FarmSimulation : IWorldQuery
             }
             return null;
         }
-        return Spawn(v);
+        // Somebody at the front of the line may find a free place before the line is served. They must not be let in a second time.
+        StopWaiting(v.UserId); return Spawn(v);
     }
 
     /// <summary>Banned viewers get no ostrich until the ban is lifted.</summary>
@@ -129,7 +130,7 @@ public sealed class FarmSimulation : IWorldQuery
     public void StopWaiting(string viewerId) { for (var n = _waiting.First; n != null; n = n.Next) if (n.Value.UserId == viewerId) { _waiting.Remove(n); break; } }
 
     /// <summary>A push from the vehicle. The ostrich hops and slides, stays inside its walking area, and then carries on.</summary>
-    public void Bump(string viewerId, Vector3 push) { if (Get(viewerId) is { Abducted: false } o && !o.Body.Raised) o.Body.Knock(push); }
+    public void Bump(string viewerId, Vector3 push) { if (float.IsFinite(push.X + push.Z) && Get(viewerId) is { Abducted: false } o && !o.Body.Raised) o.Body.Knock(push); }
 
     /// <summary>The viewer's profile, whether or not the ostrich is in the farm. Created if this viewer is new.</summary>
     public OstrichProfile ProfileFor(ViewerRef v)
@@ -254,7 +255,7 @@ public sealed class FarmSimulation : IWorldQuery
         if (Get(viewerId) is not { Leaving: false, Abducted: false, Carried: false } o) return false; o.Behavior.Forget(); o.Behavior.Interrupt(o.Body, this); o.Behavior.Forget(); o.Carried = true; o.Body.Carry(o.Body.Position, o.Body.Yaw); return true;
     }
     /// <summary>Anywhere over the walking area, at the given height.</summary>
-    public void CarryTo(string viewerId, Vector3 p) { if (Get(viewerId) is { Carried: true } o) { var e = _walkArea ?? _scene.Enclosure; o.Body.Carry(new Vector3(Math.Clamp(p.X, e[0], e[2]), Math.Max(0, p.Y), Math.Clamp(p.Z, e[1], e[3])), o.Body.Yaw); } }
+    public void CarryTo(string viewerId, Vector3 p) { if (float.IsFinite(p.X + p.Y + p.Z) && Get(viewerId) is { Carried: true } o) { var e = _walkArea ?? _scene.Enclosure; o.Body.Carry(new Vector3(Math.Clamp(p.X, e[0], e[2]), Math.Max(0, p.Y), Math.Clamp(p.Z, e[1], e[3])), o.Body.Yaw); } }
     public void PutDown(string viewerId) { if (Get(viewerId) is not { Carried: true } o) return; o.Carried = false; o.Body.Drop(_nav.ClosestPoint(o.Body.Position with { Y = 0 })); o.LastThink = Time; o.NextThink = Time + Locomotion.DropSeconds + 0.6; }
 
     // ---- Update --------------------------------------------------------------------------------
@@ -295,7 +296,7 @@ public sealed class FarmSimulation : IWorldQuery
         }
 
         MakeRoom();
-        while (_waiting.First is { } w && _list.Count < _settings.Population.MaxActive) { _waiting.RemoveFirst(); Spawn(w.Value); }
+        while (_waiting.First is { } w && _list.Count < _settings.Population.MaxActive) { _waiting.RemoveFirst(); if (!_byId.ContainsKey(w.Value.UserId) && !Barred.Contains(w.Value.UserId)) Spawn(w.Value); }
     }
 
     private static float SpeedOf(ValueSet<Trait> p) => 0.88f + 0.24f * p[Trait.Energy];

@@ -152,7 +152,7 @@ public sealed class AlertBook
     public void CopyLayout(Alert from) { _all = _all.Select(a => a.Id == from.Id ? a : Alert.Parts.Aggregate(a, (x, p) => x.With(p, from[p] with { Text = x[p].Text }))).ToList(); Tell(); }
     public void AddMissingDefaults() { var add = Defaults().Where(d => Get(d.Id) == null).ToList(); if (add.Count == 0) return; _all.AddRange(add); Tell(); }
     private void Tell() => Changed?.Invoke(JsonSerializer.Serialize(_all, Json.Options));
-    public void Read(string json) => _all = Json.Parse<List<Alert>>(json, "alerts").Where(a => a.Id != "").DistinctBy(a => a.Id).Take(Limit).Select(Tidy).ToList();
+    public void Read(string json) => _all = Json.SavedList<Alert>(json, "alerts").Where(a => a.Id != "").DistinctBy(a => a.Id).Take(Limit).Select(Tidy).ToList();
 
     private static float C(float v, float lo, float hi, float or) => float.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;
     private static string Hex(string? c, string or) => c != null && Regex.IsMatch(c, "^#[0-9a-fA-F]{6}$") ? c : or;

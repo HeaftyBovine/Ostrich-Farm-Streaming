@@ -42,5 +42,5 @@ public sealed class TextBook(IEnumerable<WorldText> shipped)
     /// <summary>Back to how a shipped text came.</summary>
     public void Restore(string id) { if (IsShipped(id) && _own.Remove(id)) Tell(); }
     private void Tell() => Changed?.Invoke(JsonSerializer.Serialize(_own.Values.ToArray(), Json.Options));
-    public void Read(string json) => _own = Json.Parse<List<WorldText>>(json, "saved texts").Where(t => t.Id != "" && t.Position.Length == 3).DistinctBy(t => t.Id).ToDictionary(t => t.Id);
+    public void Read(string json) => _own = Json.SavedList<WorldText>(json, "saved texts").Where(t => t.Id != "" && t.Position.Length == 3).DistinctBy(t => t.Id).ToDictionary(t => t.Id);
 }

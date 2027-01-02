@@ -27,7 +27,7 @@ public sealed partial class VehicleYard : Node3D
     public void Setup(FarmScene scene, AssetLibrary assets, SettingsService settings, FarmSimulation sim, CelebrationDirector shows)
     {
         (_scene, _assets, _settings, _sim, _shows) = (scene, assets, settings, sim, shows); Name = "Yard"; var start = scene.Config.Props.First(p => p.Id == VehicleId); _vehicle = scene.Objects[VehicleId];
-        Yard = new Yard(scene.Config.World, new Num.Vector3(start.Pos[0], 0, start.Pos[1]), Mathf.DegToRad(start.Yaw)); AddChild(_marks); settings.Changed += () => _marks.Visible = !settings.Current.Overlay.Active; _marks.Visible = !settings.Current.Overlay.Active; _vehicle.AddChild(_wheels); AddChild(_splinters);
+        Yard = new Yard(scene.Config.World, new Num.Vector3(start.Pos[0], 0, start.Pos[1]), Mathf.DegToRad(start.Yaw)); AddChild(_marks); _vehicle.AddChild(_wheels); AddChild(_splinters);
         _splinters.Mesh = new BoxMesh { Size = new Vector3(0.09f, 0.05f, 0.42f), Material = new StandardMaterial3D { AlbedoColor = new Color("#8a6238"), Roughness = 1, VertexColorUseAsAlbedo = true } }; _splinters.Emitting = false; _splinters.OneShot = true; _splinters.Amount = 18; _splinters.Lifetime = 1.3; _splinters.Explosiveness = 1; _splinters.Direction = Vector3.Up; _splinters.Spread = 70; _splinters.InitialVelocityMin = 2f; _splinters.InitialVelocityMax = 5.5f; _splinters.AngularVelocityMin = -500; _splinters.AngularVelocityMax = 500; _splinters.ParticleFlagRotateY = false; _splinters.EmissionShape = CpuParticles3D.EmissionShapeEnum.Box; _splinters.EmissionBoxExtents = new Vector3(0.9f, 0.5f, 0.3f);
         foreach (var p in scene.Config.AllProps())
         {

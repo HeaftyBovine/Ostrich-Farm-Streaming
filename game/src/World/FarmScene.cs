@@ -8,16 +8,6 @@ using OstrichFarm.Game.Systems;
 
 namespace OstrichFarm.Game.World;
 
-/// <summary>
-/// What each camera sees. The normal view shows everything on the first layer. The camera of the bottom overlay source shows
-/// only what is also on the second, and has a third for things that nobody else may see.
-/// </summary>
-public static class Layers
-{
-    public const uint Both = 3, OnlyBottom = 4, NormalCamera = 0xFFFFF & ~OnlyBottom, BottomCamera = 2 | OnlyBottom;
-    public static void Set(Node n, uint layers) { if (n is VisualInstance3D v) v.Layers = v is Light3D ? 7 : layers; foreach (var c in n.GetChildren()) Set(c, layers); }
-}
-
 /// <summary>Builds the environment described by a SceneConfig. Contains nothing specific to the farm except props that move.</summary>
 public sealed partial class FarmScene : Node3D
 {
@@ -54,7 +44,7 @@ public sealed partial class FarmScene : Node3D
         BuildTerrain();
         foreach (var p in config.AllProps()) AddProp(p);
         foreach (var s in config.Scatter) AddScatter(s);
-        AddClouds(); AddChild(_weather); AddChild(_shadows); AddChild(_lowShadows); AddChild(Pizzas); foreach (var n in new[] { _arch, _deco, _back, _water }) AddChild(n);
+        AddClouds(); AddChild(_weather); AddChild(_shadows); AddChild(Pizzas); foreach (var n in new[] { _arch, _deco, _back, _water }) AddChild(n);
         _water.Mesh = new PlaneMesh { Size = new Vector2(400, 400) }; _water.CastShadow = _back.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         SetWorld(world);
         settings.Changed += Apply;
@@ -264,30 +254,14 @@ public sealed partial class FarmScene : Node3D
         }
     }
 
-    // Only the strip where ostriches walk. Further back, shadows of trees and buildings would float above it.
-    private readonly MeshInstance3D _lowShadows = new() { Name = "BottomShadowGround", Visible = false, Layers = Layers.OnlyBottom, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = new Vector3(0, 0.005f, 5.7f), Mesh = new PlaneMesh { Size = new Vector2(60, 7.5f) } };
     public PizzaSigns Pizzas { get; } = new() { Name = "Pizzas" };
-    private bool _low; /// <summary>True while the bottom overlay source is being watched.</summary>
-    public bool BottomView { get => _low; set { if (_low == value) return; _low = value; _lowShadows.MaterialOverride ??= _shadows.MaterialOverride; Apply(); } }
-    private bool _stageInUse;
-    /// <summary>Set by Main while somebody is on the front fence or on the way there.</summary>
-    public bool StageInUse { set { if (_stageInUse == value) return; _stageInUse = value; if (Bare || _low) Apply(); } }
-    /// <summary>True while buildings and other objects are hidden.</summary>
-    public bool Bare { get; private set; }
     /// <summary>Invisible ground that only shows the shadows falling on it, for a transparent picture.</summary>
     private readonly MeshInstance3D _shadows = new() { Name = "ShadowGround", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = new Vector3(0, 0.005f, 0), Mesh = new PlaneMesh { Size = new Vector2(60, 40) }, MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/shadow_ground.gdshader"), RenderPriority = -10 } };
 
     private void Apply()
     {
-        var all = _settings.Current; var p = all.Performance; bool transparent = all.SeeThrough, strip = all.Overlay.Active, bare = strip && all.Overlay.Scenery != OverlayScenery.Everything;
-        // The overlay view keeps the front fence, or brings it back for as long as somebody needs it to stand on.
-        bool front = all.Overlay.Scenery == OverlayScenery.FrontFence || _stageInUse; Bare = bare;
-        foreach (var (id, m) in Objects) { bool own = front && id.StartsWith("fence.front"); m.Visible = !bare || own; m.Layers = own || all.Overlay.Scenery == OverlayScenery.Everything ? Layers.Both : 1; }
-        Pizzas.Show(World, all.Worlds.Pizza, _models, _rotor); Pizzas.Visible = !bare;
-        _arch.Layers = _deco.Layers = all.Overlay.Scenery == OverlayScenery.Everything ? Layers.Both : 1; _lowShadows.Visible = _low && all.Overlay.Shadows;
-        foreach (var l in _lamps) l.Visible = !bare; _arch.Visible = !bare && _arch.Mesh != null; _deco.Visible = !bare && _deco.Mesh != null; _weather.Visible = !strip;
-        // In the overlay view the fence's own shadow would only be a dotted line along the bottom edge.
-        _shadows.Position = new Vector3(0, 0.005f, strip ? -10.55f : 0); _shadows.Visible = transparent && (!strip || all.Overlay.Shadows);
+        var all = _settings.Current; var p = all.Performance; bool transparent = all.SeeThrough;
+        Pizzas.Show(World, all.Worlds.Pizza, _models, _rotor); _shadows.Visible = transparent;
         // In transparent mode only the ostriches and the farm objects stay visible.
         foreach (var n in _groundOnly) n.Visible = !transparent; foreach (var c in _clouds) c.Visible = !transparent && World.Clouds; _back.Visible = !transparent && _back.Mesh != null; _water.Visible = !transparent && World.Water != null;
         if (_weatherAmount != p.WeatherAmount) { _weatherAmount = p.WeatherAmount; _weather.Set(World.Weather, p.WeatherAmount); }
@@ -319,7 +293,7 @@ public sealed partial class FarmScene : Node3D
 /// <summary>Sun, sky and ambient light for any time of day.</summary>
 public sealed partial class DayLight : Node3D
 {
-    private readonly DirectionalLight3D _sun = new() { ShadowEnabled = true, LightAngularDistance = 0.6f, Layers = 7 }; // all layers: cameras skip lights outside theirs
+    private readonly DirectionalLight3D _sun = new() { ShadowEnabled = true, LightAngularDistance = 0.6f };
     private readonly ProceduralSkyMaterial _sky = new() { SunAngleMax = 18, SunCurve = 0.12f, GroundCurve = 0.05f };
     private readonly Godot.Environment _env = new();
     /// <summary>The same light without sky, fog and glow, for the bottom overlay source.</summary>
@@ -375,6 +349,8 @@ public sealed partial class DayLight : Node3D
         return ImageTexture.CreateFromImage(img);
     }
 
+    /// <summary>The same sun for another world.</summary>
+    public void Copy(DirectionalLight3D to) { to.LightColor = _sun.LightColor; to.LightEnergy = _sun.LightEnergy; to.Rotation = _sun.Rotation; to.LightAngularDistance = _sun.LightAngularDistance; to.ShadowBlur = _sun.ShadowBlur; to.ShadowOpacity = _sun.ShadowOpacity; to.ShadowNormalBias = _sun.ShadowNormalBias; to.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal; to.DirectionalShadowMaxDistance = 46; }
     /// <summary>A plain colour instead of the sky.</summary>
     public void Backdrop(Color c) { _env.BackgroundMode = Godot.Environment.BGMode.Color; _env.BackgroundColor = c; _env.BackgroundEnergyMultiplier = 1; }
 

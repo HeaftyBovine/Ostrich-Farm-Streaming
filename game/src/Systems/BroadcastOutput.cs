@@ -15,7 +15,10 @@ public sealed partial class BroadcastOutput : Node
 
     private SettingsService _settings = null!;
     private Window _window = null!;
-    private ColorRect _backdrop = null!;
+    private ColorRect _backdrop = null!; private TextureRect _view = null!;
+    /// <summary>The bottom overlay, for a window that shows it instead of the farm.</summary>
+    public SubViewport? Overlay { get => _overlay; set { _overlay = value; Apply(); } } private SubViewport? _overlay;
+    public bool ShowsOverlay => _overlay != null && _window.Visible && _settings.Current.Overlay.Active;
 
     public SubViewport Stage { get; } = new() { Name = "Stage", RenderTargetUpdateMode = SubViewport.UpdateMode.Always, PositionalShadowAtlasSize = 0, HandleInputLocally = false, MeshLodThreshold = 1.5f };
     /// <summary>The finished image: Stage after the filter, with speech bubbles and transitions on top. Everything that shows or records the output uses this one.</summary>
@@ -42,7 +45,7 @@ public sealed partial class BroadcastOutput : Node
         };
         AddChild(_window);
         _backdrop = new ColorRect { Color = Colors.Black }; _backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect); _window.AddChild(_backdrop);
-        var view = new TextureRect { Texture = Picture.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, Material = SeeThroughView };
+        var view = _view = new TextureRect { Texture = Picture.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, Material = SeeThroughView };
         view.SetAnchorsPreset(Control.LayoutPreset.FullRect); _window.AddChild(view);
         _window.CloseRequested += Close;
         _window.WindowInput += OnInput;
@@ -60,7 +63,7 @@ public sealed partial class BroadcastOutput : Node
     public void Close() { _window.Hide(); VisibilityChanged?.Invoke(); }
 
     /// <summary>Makes one window pixel equal one rendered pixel, the sharpest result for OBS.</summary>
-    public void MatchWindowToOutput() { var b = _settings.Current.Broadcast; _window.Size = new Vector2I(b.Width, b.Height); }
+    public void MatchWindowToOutput() { var c = _settings.Current; _window.Size = c.Overlay.Active ? new Vector2I(c.Sources.BottomWidth, c.Sources.BottomHeight) : new Vector2I(c.Broadcast.Width, c.Broadcast.Height); }
 
     /// <summary>Keys pressed while the broadcast window is in front.</summary>
     public event Action<InputEventKey>? KeyInput;
@@ -79,9 +82,9 @@ public sealed partial class BroadcastOutput : Node
         Stage.Scaling3DScale = p.RenderScale;
         Stage.Msaa3D = p.AntiAliasing switch { 0 => Viewport.Msaa.Disabled, 1 => Viewport.Msaa.Msaa2X, 2 => Viewport.Msaa.Msaa4X, _ => Viewport.Msaa.Msaa8X };
         bool see = _settings.Current.SeeThrough;
-        Stage.TransparentBg = see; _backdrop.Visible = !see || b.KeyColor != ""; _backdrop.Color = see && b.KeyColor != "" ? new Color(b.KeyColor) : Colors.Black;
+        bool low = _overlay != null && _settings.Current.Overlay.Active; _view.Texture = (low ? _overlay! : Picture).GetTexture(); Stage.TransparentBg = see; see |= low; _backdrop.Visible = !see || b.KeyColor != ""; _backdrop.Color = see && b.KeyColor != "" ? new Color(b.KeyColor) : Colors.Black;
         // Smoothing works on finished colours only and would leave a rim around everything in a transparent picture.
-        Stage.ScreenSpaceAA = see ? Viewport.ScreenSpaceAAEnum.Disabled : _settings.Current.Graphics.Smoothing switch { 1 => Viewport.ScreenSpaceAAEnum.Fxaa, 2 => Viewport.ScreenSpaceAAEnum.Smaa, _ => Viewport.ScreenSpaceAAEnum.Disabled };
+        Stage.ScreenSpaceAA = _settings.Current.SeeThrough ? Viewport.ScreenSpaceAAEnum.Disabled : _settings.Current.Graphics.Smoothing switch { 1 => Viewport.ScreenSpaceAAEnum.Fxaa, 2 => Viewport.ScreenSpaceAAEnum.Smaa, _ => Viewport.ScreenSpaceAAEnum.Disabled };
         Engine.MaxFps = b.FrameRate;
         var mode = b.Fullscreen ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed;
         // A window the streamer has minimised stays that way. Restoring it would also take the keyboard from the game.

@@ -14,7 +14,7 @@ public sealed partial class UfoView : Node3D
     public void Setup(Abductions a, AssetLibrary assets)
     {
         _a = a; Name = "Ufo"; AddChild(_ship); var root = GD.Load<PackedScene>("res://assets/models/worlds/common_ufo.glb").Instantiate(); var mesh = AssetLibrary.Find<MeshInstance3D>(root)!.Mesh; root.Free(); for (int i = 0; i < mesh.GetSurfaceCount(); i++) mesh.SurfaceSetMaterial(i, assets.PropMaterial);
-        _ship.AddChild(new MeshInstance3D { Mesh = mesh }); float h = Abductions.HoverHeight - 0.5f; _beam.Mesh = new CylinderMesh { TopRadius = 0.7f, BottomRadius = 1.9f, Height = h, CapTop = false, CapBottom = false, RadialSegments = 32, Rings = 1, Material = _look }; AddChild(_beam); AddChild(_light); Layers.Set(this, Layers.Both); Visible = false;
+        _ship.AddChild(new MeshInstance3D { Mesh = mesh }); float h = Abductions.HoverHeight - 0.5f; _beam.Mesh = new CylinderMesh { TopRadius = 0.7f, BottomRadius = 1.9f, Height = h, CapTop = false, CapBottom = false, RadialSegments = 32, Rings = 1, Material = _look }; AddChild(_beam); AddChild(_light); Visible = false;
     }
     public override void _Process(double delta)
     {

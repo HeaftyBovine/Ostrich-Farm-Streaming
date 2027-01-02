@@ -58,14 +58,13 @@ public sealed partial class SignBoard : Node3D
 
     public override void _Process(double delta)
     {
-        Visible = !_scene.Bare;
         foreach (var s in _signs.Values) if (s.Carrier is { Down: true } c) s.Root.Transform = _yard.Delta(c) * s.Home;
         if (_frame.Visible && SelectedId != null && _signs.TryGetValue(SelectedId, out var sel)) _frame.Transform = sel.Root.Transform;
     }
 
     public (string Id, float Distance)? HitTest(Vector3 origin, Vector3 dir)
     {
-        (string, float)? best = null; if (_scene.Bare) return null;
+        (string, float)? best = null;
         foreach (var (id, s) in _signs)
         {
             var inv = s.Root.Transform.AffineInverse(); var o = inv * origin; var d = inv.Basis * dir; if (Math.Abs(d.Z) < 1e-4f) continue; float t = -o.Z / d.Z; if (t <= 0) continue; var p = o + d * t; float m = 0.06f + t * 0.004f;

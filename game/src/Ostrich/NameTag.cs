@@ -102,13 +102,17 @@ public sealed partial class NameTag : Node3D
         if (Math.Abs(pixel - _pixel) > _pixel * 0.01f) Resize(pixel);
         // Too small to read: the plate alone says enough.
         _captionFits = _captionText != "" && _caption.FontSize * pixel * metre > 0.0115f * tall;
-        var size = Extent * pixel * metre; var rect = new Rect2(c - size / 2, size);
+        var size = Extent * pixel * metre; HalfHeight = size.Y / 2 / metre; _base = Above ? Math.Max(0, HalfHeight - 0.15f) : 0; var rect = new Rect2(c - size / 2 - new Vector2(0, _base * metre), size);
         return rect.Intersects(new Rect2(Vector2.Zero, screen)) ? rect : null;
     }
 
+    /// <summary>Stands on top of the head. For small ostriches, whose names are much larger than they are.</summary>
+    public bool Above { get; set; } private float _base;
+    /// <summary>In metres.</summary>
+    public float HalfHeight { get; private set; }
     private float _lift, _liftTo, _metre = 1; private Vector3 _up = Vector3.Up;
     /// <summary>Upwards on the picture, in pixels.</summary>
-    public void LiftTo(float pixels) { _liftTo = pixels / Math.Max(1, _metre); if (!Shown && _lift != _liftTo) { _lift = _liftTo; Put(); } }
+    public void LiftTo(float pixels) { _liftTo = pixels / Math.Max(1, _metre) + _base; if (!Shown && _lift != _liftTo) { _lift = _liftTo; Put(); } }
     private void Put() => _name.Position = _caption.Position = _plate.Position = GlobalBasis.Inverse() * (_up * _lift);
     /// <summary>For the acceptance test: where the name is drawn, above the place where it belongs.</summary>
     public float DrawnAbove => _name.Position.Length();

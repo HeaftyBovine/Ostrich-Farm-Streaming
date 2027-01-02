@@ -15,9 +15,9 @@
   "vehicle": { "topSpeed": 8, "bump": 1, "tireMarks": true },
   "twitch": { "clientId": "", "connectOnStart": true, "manageRewards": false, "sharedChat": false, "ufoOnTimeout": true, "ignoredChatters": "nightbot, streamelements, streamlabs, moobot, fossabot, wizebot, soundalerts" },
   "graphics": { "filter": "none", "filterStrength": 1, "brightness": 1, "contrast": 1, "saturation": 1, "warmth": 0, "vignette": 0, "grain": 0, "sharpen": 0, "fringe": 0, "glow": 0, "depthBlur": 0, "fog": 1, "shadowSoftness": 1, "smoothing": 0, "ostrichStyle": "normal" },
-  "overlay": { "active": false, "size": 1, "scenery": "frontFence", "shadows": true },
+  "overlay": { "active": false, "size": 1, "starSize": 1, "fenceSize": 1, "names": true, "nameSize": 1, "bubbles": true, "bubbleSize": 1, "fenceTextSize": 1, "scenery": "frontFence", "shadows": true },
   "alerts": { "enabled": true, "port": 47820, "width": 1920, "height": 1080, "volume": 1, "pause": 1, "background": "#101314", "start": "asLeft" },
-  "sources": { "frameRate": 30, "quality": 88, "scale": 1, "keepInStrip": true, "bottomWidth": 1920, "bottomHeight": 540 },
+  "sources": { "frameRate": 30, "quality": 88, "scale": 1, "bottomWidth": 1920, "bottomHeight": 540 },
   "storage": { "autosaveSeconds": 30, "backupsToKeep": 7 },
   "camera": { "locked": false, "moveSpeed": 8, "lookSensitivity": 0.2, "transitionSeconds": 1.2 }
 }

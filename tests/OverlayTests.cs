@@ -21,18 +21,29 @@ public class TwirlTests
 
 public class OverlayTests
 {
-    private static readonly float[] Strip = [-12, 2, 12, 8];
-    private static bool In(Vector3 p) => p.X > -13.1f && p.X < 13.1f && p.Z > 0.9f && p.Z < 9.1f;
-    public void Everyone_comes_into_the_strip_and_stays()
+    private readonly World _w = new(s => s.Events.FenceStay = false); private readonly CelebrationDirector _d; private readonly StripFlock _strip;
+    public OverlayTests() { _d = new(_w.Bus, _w.Sim, _w.Settings); _strip = new(_w.Sim, _d, BehaviorCatalog.Load(Files.Read("behaviors.json")), new(PaletteCatalog.Load(Files.Read("palettes.json"))), _w.Settings, 7); _strip.Bus.OnHandlerError = (e, _) => throw new Exception("handler failed", e); }
+    private void Run(double s, Action? each = null) { for (double t = 0; t < s; t += 1 / 30.0) { _w.Sim.Tick(1 / 30f); _d.Tick(); _strip.Tick(1 / 30f); each?.Invoke(); } }
+    private Ostrich Low(string id) => _strip.Sim.Get(id) ?? throw new Exception($"{id} is not in the overlay");
+
+    public void The_whole_width_is_used_at_every_size()
     {
-        var w = new World(); for (int i = 0; i < 20; i++) w.Chat($"{i}"); w.Run(60); w.Sim.WalkArea = Strip; w.Run(45); int away = 0; for (int i = 0; i < 120; i++) { w.Run(1); away = Math.Max(away, w.Sim.Flock.Count(o => !In(o.Body.Position))); }
-        // Chasing and being pushed may lead somebody across the line for a moment.
-        Check.True(away <= 2, $"{away} outside"); w.Sim.WalkArea = null; w.Run(120); Check.True(w.Sim.Flock.Any(o => !In(o.Body.Position)), "free to roam again");
+        for (int i = 0; i < 40; i++) _w.Chat($"{i}"); _w.Run(40);
+        foreach (float size in new[] { 1, 0.5f, 0.15f, 3 })
+        {
+            _w.Settings.Overlay.Size = size; float left = 0, right = 0; Run(40, () => { foreach (var o in _strip.Sim.Flock) { left = Math.Min(left, o.Body.Position.X); right = Math.Max(right, o.Body.Position.X); } }); float half = _strip.Width / 2;
+            Check.True(Math.Abs(half * size - 14) < 0.01f, $"{half} m at {size}"); Check.True(left < -half * 0.7f && right > half * 0.7f && left > -half - 1 && right < half + 1, $"at {size} from {left} to {right} of {half}");
+        }
     }
-    public void Lurkers_lie_down_in_the_picture() { var w = new World(); w.Chat("a"); w.Run(20); w.Sim.RequestBehavior("a", new("lurk", BehaviorPriority.Lurking, "t")); w.Run(20); w.Sim.Get("a")!.Body.Teleport(new(-8, 0, -3)); w.Sim.WalkArea = Strip; w.Run(40); var o = w.Sim.Get("a")!; Check.True(In(o.Body.Position), $"at {o.Body.Position}"); Check.Equal("lurk", o.Behavior.Current!.Definition.Id, "still lurking"); }
-    public void Held_ostriches_are_left_alone() { var w = new World(); w.Chat("a"); w.Run(15); w.Sim.RequestBehavior("a", new("dance", BehaviorPriority.Administrative, "administrator") { Hold = true }); w.Sim.WalkArea = [-13, 5, -12, 6]; w.Run(5); Check.Equal("dance", w.Sim.Get("a")!.Behavior.Current!.Definition.Id, "kept"); }
-    public void Nobody_uses_places_that_are_hidden() { var w = new World(); w.Chat("a"); w.Run(15); w.Sim.WalkArea = Strip; w.Sim.RequestBehavior("a", new("eat", BehaviorPriority.ViewerCommand, "t")); w.Run(1); Check.True(w.Sim.Get("a")!.Behavior.Current?.Definition.Id != "eat", "no trough"); }
-    public void The_camera_stays_put() { var w = new World(); var d = new CelebrationDirector(w.Bus, w.Sim, w.Settings); w.Settings.Overlay.Active = true; w.Chat("a"); w.Run(15); d.BringToFront(new("a", "a")); var cam = new CameraCues(w.Bus, w.Sim, d, new NameplateService(w.Bus, w.Sim, w.Store, new MemoryLog(), new MemoryRaids(), NameplateCatalog.Load(Files.Read("nameplates.json")), w.Settings), w.Settings); for (int i = 0; i < 300; i++) { w.Sim.Tick(1 / 30f); d.Tick(); Check.Equal(null, cam.Tick(), "cut"); } }
-    public void See_through_is_not_saved_as_a_setting() { var s = new GameSettings(); s.Overlay.Active = true; Check.True(s.SeeThrough && !s.Broadcast.Transparent, "own switch"); Check.True(s.Clone().SeeThrough, "survives saving"); }
-    public void Broken_graphics_values_are_repaired() { var s = Json.Parse<GameSettings>("""{"graphics":{"brightness":99,"fog":-3,"filter":null},"overlay":{"size":0}}""", "x"); s.Normalize(); Check.Equal(2f, s.Graphics.Brightness, "brightness"); Check.Equal(0f, s.Graphics.Fog, "fog"); Check.Equal("none", s.Graphics.Filter, "filter"); Check.Equal(0.5f, s.Overlay.Size, "size"); }
+    public void The_farm_does_not_notice() { for (int i = 0; i < 20; i++) _w.Chat($"{i}"); _w.Run(30); var visits = _w.Sim.Flock.Sum(o => o.Profile.Stats.Visits); double metres = _w.Sim.Flock.Sum(o => o.Profile.Stats.DistanceMeters); int log = _w.Log.Count; for (int i = 0; i < 900; i++) _strip.Tick(1 / 30f); Check.Equal(log, _w.Log.Count, "events"); Check.Equal(visits, _w.Sim.Flock.Sum(o => o.Profile.Stats.Visits), "visits"); Check.Equal(metres, _w.Sim.Flock.Sum(o => o.Profile.Stats.DistanceMeters), "metres"); Check.Equal(20, _strip.Sim.Flock.Count, "in the overlay"); _strip.Clear(); Check.Equal(20, _w.Sim.Flock.Count, "still in the farm"); }
+    public void Who_comes_and_goes_does_so_in_both() { _w.Chat("a"); Run(5); Check.True(_strip.Sim.Get("a") != null, "came"); _w.Sim.SendHome("a", "t"); Run(1); Check.True(Low("a").Leaving, "going"); _w.Chat("a"); Run(1); Check.True(!Low("a").Leaving, "back again"); _w.Sim.SendHome("a", "t"); Run(60); Check.True(_strip.Sim.Get("a") == null, "gone"); }
+    public void Commands_are_repeated_and_freed() { _w.Chat("a"); _w.Run(20); Run(1); _w.Sim.RequestBehavior("a", new("dance", BehaviorPriority.Administrative, "t") { Hold = true }); Run(2); Check.Equal("dance", Low("a").Behavior.HeldId, "kept"); Run(30); Check.Equal("dance", Low("a").Behavior.Current?.Definition.Id, "still"); var o = _w.Sim.Get("a")!; o.Behavior.Clear(o.Body, _w.Sim); Run(1); Check.True(Low("a").Behavior.HeldId == null, "free"); }
+    public void Beds_are_made_in_the_open() { _w.Chat("a"); _w.Run(20); Run(1); _w.Sim.PutToBed("a", "t"); Run(40); Check.True(Low("a").InBed && !Low("a").Body.Moving, "asleep"); _w.Sim.Wake("a"); Run(1); Check.True(!Low("a").InBed, "awake"); }
+    public void The_fence_is_shared_and_near()
+    {
+        _w.Settings.Overlay.Size = 0.15f; for (int i = 0; i < 10; i++) _w.Chat($"{i}"); _w.Run(25); Run(3); _d.BringToFront(new("3", "3")); double at = -1, t = 0; Run(40, () => { t += 1 / 30.0; if (at < 0 && _strip.OnStage == "3") at = t; }); Check.True(at is > 0 and < 30, $"up after {at:0.0} s");
+        Check.True(!Low("3").Body.Raised && _strip.OnStage == null || _d.OnStage == "3", "together"); _d.Cancel(); Run(6); Check.True(!Low("3").Body.Raised && !_strip.FenceInUse, "down again");
+    }
+    public void Sizes_change_while_somebody_is_up_there() { _w.Chat("a"); _w.Run(20); _d.BringToFront(new("a", "a")); Run(15); Check.Equal("a", _strip.OnStage, "up"); foreach (float s in new[] { 0.3f, 2, 0.15f, 1 }) { _w.Settings.Overlay.Size = s; _w.Settings.Overlay.FenceSize = 1 / s > 3 ? 3 : 1 / s; Run(0.5); Check.True(float.IsFinite(Low("a").Body.Position.X) && Math.Abs(Low("a").Body.Position.X) <= _strip.Width / 2 + 3, "in the picture"); } }
+    public void Broken_graphics_values_are_repaired() { var s = Json.Parse<GameSettings>("""{"graphics":{"brightness":99,"fog":-3,"filter":null},"overlay":{"size":0,"starSize":99,"scenery":"everything"}}""", "x"); s.Normalize(); Check.Equal(2f, s.Graphics.Brightness, "brightness"); Check.Equal(0f, s.Graphics.Fog, "fog"); Check.Equal("none", s.Graphics.Filter, "filter"); Check.Equal(0.15f, s.Overlay.Size, "size"); Check.Equal(6f, s.Overlay.StarSize, "star"); Check.Equal(OverlayScenery.FrontFence, s.Overlay.Scenery, "fence"); }
 }

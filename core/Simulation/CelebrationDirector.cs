@@ -165,6 +165,5 @@ public sealed class CameraCues
 
     /// <summary>The camera shows an arrival right now.</summary>
     public bool AtGate { get; private set; } private bool _gate;
-    // The overlay view shows the gate side and the fence at the same time, and must not jump.
-    private string? Wanted() => _settings.Overlay.Active ? null : (_gate = _settings.Events.GateCamera && _sim.Time < _gateUntil) ? _settings.Events.GatePreset : _settings.Events.FenceCamera && _sim.Time < _fenceUntil ? _settings.Events.FencePreset : _settings.Roof.Camera && _roof?.InPicture == true ? _settings.Roof.Preset : null;
+    private string? Wanted() => (_gate = _settings.Events.GateCamera && _sim.Time < _gateUntil) ? _settings.Events.GatePreset : _settings.Events.FenceCamera && _sim.Time < _fenceUntil ? _settings.Events.FencePreset : _settings.Roof.Camera && _roof?.InPicture == true ? _settings.Roof.Preset : null;
 }

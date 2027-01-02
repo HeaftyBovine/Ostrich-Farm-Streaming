@@ -43,7 +43,7 @@ public sealed class GameSettings
     public LookSettings Look { get; set; } = new();
 
     /// <summary>True while only ostriches and objects are drawn, with nothing behind them.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool SeeThrough => Broadcast.Transparent || Overlay.Active;
+    [System.Text.Json.Serialization.JsonIgnore] public bool SeeThrough => Broadcast.Transparent;
 
     public GameSettings Clone() => Json.Parse<GameSettings>(System.Text.Json.JsonSerializer.Serialize(this, Json.Options), "settings");
 
@@ -119,7 +119,8 @@ public sealed class GameSettings
         Worlds.TransitionSeconds = F("worlds.transitionSeconds", Worlds.TransitionSeconds, 1, 15); Worlds.Delay = F("worlds.delay", Worlds.Delay, 0, 60); Worlds.Rules ??= new(); (Worlds.Pizza ??= new()).Normalize(); Activity.Columns ??= new(); foreach (var col in Activity.Columns) for (int i = 0; i < col.Kinds.Count; i++) if (col.Kinds[i] == "Vehicle") col.Kinds[i] = "Behavior"; if (Activity.Columns.Count > 6) { Activity.Columns.RemoveRange(6, Activity.Columns.Count - 6); fixes.Add("activity.columns"); } Hotkeys.Cameras ??= new(); Vehicle.TopSpeed = F("vehicle.topSpeed", Vehicle.TopSpeed, 2, 20); Vehicle.Bump = F("vehicle.bump", Vehicle.Bump, 0, 2); e.SpotlightFade = F("events.spotlightFade", e.SpotlightFade, 0, 1); q.WeatherAmount = F("performance.weatherAmount", q.WeatherAmount, 0, 2);
         s.AutosaveSeconds = F("storage.autosaveSeconds", s.AutosaveSeconds, 5, 3600); s.BackupsToKeep = I("storage.backupsToKeep", s.BackupsToKeep, 1, 100);
         Camera.MoveSpeed = F("camera.moveSpeed", Camera.MoveSpeed, 0.1f, 100); Camera.LookSensitivity = F("camera.lookSensitivity", Camera.LookSensitivity, 0.02f, 2);
-        e.TwirlEvery = F("events.twirlEvery", e.TwirlEvery, 3, 120); e.SpotlightFade = F("events.spotlightFade", e.SpotlightFade, 0, 1); Overlay.Size = F("overlay.size", Overlay.Size, 0.5f, 3);
+        e.TwirlEvery = F("events.twirlEvery", e.TwirlEvery, 3, 120); e.SpotlightFade = F("events.spotlightFade", e.SpotlightFade, 0, 1); var o = Overlay; o.Size = F("overlay.size", o.Size, 0.15f, 3); o.NameSize = F("overlay.nameSize", o.NameSize, 0.3f, 3); o.BubbleSize = F("overlay.bubbleSize", o.BubbleSize, 0.3f, 3); o.FenceTextSize = F("overlay.fenceTextSize", o.FenceTextSize, 0.3f, 3); o.FenceSize = F("overlay.fenceSize", o.FenceSize, 0.25f, 3); o.StarSize = F("overlay.starSize", o.StarSize, 1, 6);
+        if (o.Scenery == OverlayScenery.Everything) o.Scenery = OverlayScenery.FrontFence; // up to 1.0.0
         var g = Graphics; g.Filter ??= "none"; g.OstrichStyle ??= "normal"; g.FilterStrength = F("graphics.filterStrength", g.FilterStrength, 0, 1); g.Brightness = F("graphics.brightness", g.Brightness, 0.3f, 2); g.Contrast = F("graphics.contrast", g.Contrast, 0.3f, 2);
         g.Saturation = F("graphics.saturation", g.Saturation, 0, 2); g.Warmth = F("graphics.warmth", g.Warmth, -1, 1); g.Vignette = F("graphics.vignette", g.Vignette, 0, 1); g.Grain = F("graphics.grain", g.Grain, 0, 1); g.Sharpen = F("graphics.sharpen", g.Sharpen, 0, 1);
         g.Fringe = F("graphics.fringe", g.Fringe, 0, 1); g.Glow = F("graphics.glow", g.Glow, 0, 1); g.DepthBlur = F("graphics.depthBlur", g.DepthBlur, 0, 1); g.Fog = F("graphics.fog", g.Fog, 0, 3); g.ShadowSoftness = F("graphics.shadowSoftness", g.ShadowSoftness, 0, 4); g.Smoothing = I("graphics.smoothing", g.Smoothing, 0, 2);
@@ -155,7 +156,8 @@ public sealed class PerformanceSettings { public float RenderScale { get; set; }
     /// <summary>Settings saved before 0.6.0. Converted by Normalize.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public float? AiUpdatesPerSecond { get; set; }
     public int PathRequestsPerFrame { get; set; } = 4; public float FullAnimationDistance { get; set; } = 30; /** <summary>Keeps the history for the page Timing and load.</summary> */ public bool Measure { get; set; } = true; public float WeatherAmount { get; set; } = 1; }
-public sealed class NameplateSettings { public bool Visible { get; set; } = true; public int FontSize { get; set; } = 36; /** <summary>How deep into the farm names are shown: 0 only on the fence, 1 everybody, even in a crowd.</summary> */ public float Range { get; set; } = 0.9f;
+public sealed class NameplateSettings { /** <summary>The same for another picture.</summary> */ public NameplateSettings For(bool visible, float size) { var n = (NameplateSettings)MemberwiseClone(); n.Visible &= visible; n.FontSize = Math.Clamp((int)MathF.Round(FontSize * size), 6, 200); return n; }
+    public bool Visible { get; set; } = true; public int FontSize { get; set; } = 36; /** <summary>How deep into the farm names are shown: 0 only on the fence, 1 everybody, even in a crowd.</summary> */ public float Range { get; set; } = 0.9f;
     /// <summary>Names disappear behind buildings and behind other names. Off: they are seen through everything, and move up instead.</summary>
     public bool HideCovered { get; set; } = true;
     /// <summary>Metres, in settings saved before 1.0. Converted by Normalize.</summary>
@@ -216,8 +218,6 @@ public sealed class GraphicsSettings
 public sealed class SourceSettings
 {
     public int FrameRate { get; set; } = 30; public int Quality { get; set; } = 88; public float Scale { get; set; } = 1;
-    /// <summary>While the bottom overlay source is in use, everybody stays near the front fence, also in the normal view.</summary>
-    public bool KeepInStrip { get; set; } = true;
     public int BottomWidth { get; set; } = 1920; public int BottomHeight { get; set; } = 540;
 }
 /// <summary>Sizes of the parts of the control window in pixels. 0 means automatic.</summary>
@@ -225,8 +225,19 @@ public sealed class SourceSettings
 public sealed class UpdateSettings { public bool Check { get; set; } = true; public string Skip { get; set; } = ""; }
 public sealed class LayoutSettings { /** <summary>Order of the parts of the dashboard, by title. Those not listed keep their place at the end.</summary> */ public List<string> Dashboard { get; set; } = new(); public float Navigation { get; set; } public float Settings { get; set; } public float Preview { get; set; } public List<string> Closed { get; set; } = new(); /** <summary>No picture of the farm in the control window. It is then only drawn for the broadcast window and OBS.</summary> */ public bool HidePreview { get; set; } public bool CloseToTray { get; set; } }
 public enum OverlayScenery { FrontFence, Nothing, Everything }
-/// <summary>The view for the bottom edge of a stream. Active follows the camera preset in use.</summary>
-public sealed class OverlaySettings { public bool Active { get; set; } /** <summary>1 shows the whole width of the farm. 2 makes the ostriches twice as large.</summary> */ public float Size { get; set; } = 1; public OverlayScenery Scenery { get; set; } public bool Shadows { get; set; } = true; }
+/// <summary>The bottom overlay. All sizes are factors. Active: the broadcast window shows it instead of the farm.</summary>
+public sealed class OverlaySettings
+{
+    public bool Active { get; set; }
+    /// <summary>1 is a field as wide as the farm. Half of that makes the ostriches half as large and the field twice as wide.</summary>
+    public float Size { get; set; } = 1;
+    /// <summary>How much larger the one on the fence is than the others.</summary>
+    public float StarSize { get; set; } = 1;
+    /// <summary>Compared with the ostriches.</summary>
+    public float FenceSize { get; set; } = 1;
+    public bool Names { get; set; } = true; public float NameSize { get; set; } = 1; public bool Bubbles { get; set; } = true; public float BubbleSize { get; set; } = 1; public float FenceTextSize { get; set; } = 1;
+    public OverlayScenery Scenery { get; set; } public bool Shadows { get; set; } = true;
+}
 /// <summary>The events page. Background is only for its own window; in OBS the page is always transparent.</summary>
 public sealed class AlertSettings
 {

@@ -17,7 +17,7 @@ public sealed partial class FlockView : Node3D
     private float _declutterIn, _restyleIn; private bool _faded;
     private FarmSimulation _sim = null!;
     private SettingsService _settings = null!;
-    private CameraRig _camera = null!;
+    private Camera3D _camera = null!;
     private AssetLibrary _assets = null!;
     private CosmeticCatalog _catalog = null!;
     private NameplateService _plates = null!;
@@ -32,23 +32,22 @@ public sealed partial class FlockView : Node3D
     /// <summary>How far the others are faded right now, 0 to 1.</summary>
     public float FadeNow => _fade;
 
-    /// <summary>The camera of the bottom overlay source while somebody watches it.</summary>
-    public Camera3D? Bottom { get => _bottom; set { if (_bottom == value) return; _bottom = value; foreach (var v in _views.Values) v.SetBottomName(value != null); } }
-    private Camera3D? _bottom;
+    /// <summary>For the bottom overlay, which has sizes of its own.</summary>
+    private bool _bottom; private NameplateSettings Names => _bottom ? _settings.Current.Nameplates.For(_settings.Current.Overlay.Names, _settings.Current.Overlay.NameSize) : _settings.Current.Nameplates;
 
     public string? SelectedId { get; private set; }
     public event Action? SelectionChanged;
     public double SyncMs { get; private set; }
     public IReadOnlyDictionary<string, OstrichView> Views => _views;
 
-    public void Setup(FarmSimulation sim, EventBus bus, SettingsService settings, CameraRig camera, AssetLibrary assets, CosmeticCatalog catalog, NameplateService plates)
+    public void Setup(FarmSimulation sim, EventBus bus, SettingsService settings, Camera3D camera, AssetLibrary assets, CosmeticCatalog catalog, NameplateService plates, bool bottom = false)
     {
-        (_sim, _settings, _camera, _assets, _catalog, _plates) = (sim, settings, camera, assets, catalog, plates); _art = new NameplateArt(plates.Catalog); _styles = new OstrichStyles(assets); Name = "Flock";
+        _bottom = bottom;         (_sim, _settings, _camera, _assets, _catalog, _plates) = (sim, settings, camera, assets, catalog, plates); _art = new NameplateArt(plates.Catalog); _styles = new OstrichStyles(assets); Name = "Flock";
         _model = GD.Load<PackedScene>("res://assets/models/ostrich.glb") ?? throw new InvalidOperationException("assets/models/ostrich.glb is missing. Run tools/build_assets.py.");
         bus.Subscribe<OstrichSpawned>(e => Add(e.ViewerId));
         bus.Subscribe<OstrichRemoved>(e => Remove(e.ViewerId));
-        Fonts.Changed += () => { foreach (var v in _views.Values) v.ApplySettings(settings.Current.Nameplates); };
-        settings.Changed += () => { foreach (var v in _views.Values) v.ApplySettings(settings.Current.Nameplates); Restyle(); };
+        Fonts.Changed += () => { var names = Names; foreach (var v in _views.Values) v.ApplySettings(names); };
+        settings.Changed += () => { var names = Names; foreach (var v in _views.Values) v.ApplySettings(names); Restyle(); };
     }
 
     /// <summary>The look of its own, if this viewer has one, otherwise the one for everybody.</summary>
@@ -58,8 +57,8 @@ public sealed partial class FlockView : Node3D
     private void Add(string id)
     {
         if (_sim.Get(id) is not { } bird) return; if (_views.TryGetValue(id, out var old)) { if (old.Bird == bird) return; _views.Remove(id); old.QueueFree(); }
-        var v = new OstrichView(); v.Setup(bird, _model, LookOf(bird.Profile), _assets, _catalog, _plates, _art); v.ApplySettings(_settings.Current.Nameplates);
-        AddChild(v); v.SetBottomName(_bottom != null); _views[id] = v;
+        var v = new OstrichView(); v.Setup(bird, _model, LookOf(bird.Profile), _assets, _catalog, _plates, _art); v.ApplySettings(Names);
+        AddChild(v); _views[id] = v;
     }
 
     private void Remove(string id)
@@ -73,37 +72,37 @@ public sealed partial class FlockView : Node3D
     public void Sync(float dt)
     {
         // Channel points and the Ostriches page can give one ostrich another look at any time. Nothing happens for those that stay the same.
-        if ((_restyleIn -= dt) <= 0) { _restyleIn = 0.25f; Restyle(); } ulong t = Time.GetTicksUsec(); float full = _settings.Current.Performance.FullAnimationDistance;
-        var planes = new Plane[6]; var sides = _camera.Camera.GetFrustum(); for (int i = 0; i < 6; i++) planes[i] = sides[i]; var eye = _camera.Camera.GlobalPosition; foreach (var v in _views.Values) v.Sync(dt, planes, eye, full);
+        if ((_restyleIn -= dt) <= 0) { _restyleIn = 0.25f; Restyle(); } ulong t = Time.GetTicksUsec(); float full = _bottom ? _settings.Current.Overlay.Size < 0.3f ? 0 : 9999 : _settings.Current.Performance.FullAnimationDistance;
+        var planes = new Plane[6]; var sides = _camera.GetFrustum(); for (int i = 0; i < 6; i++) planes[i] = sides[i]; var eye = _camera.GlobalPosition; foreach (var (id, v) in _views) { if (_bottom) v.GrowTo(id == Spotlight ? _settings.Current.Overlay.StarSize : 1, dt); v.Sync(dt, planes, eye, full); }
         // The last star stays solid while the others come back.
         if (Spotlight != null) _star = Spotlight;
         _fade = Mathf.MoveToward(_fade, Spotlight != null ? _settings.Current.Events.SpotlightFade : 0, dt / 0.6f); _styles.SetFade(_fade); if (_fade == 0) _star = null;
         if (_fade != 0 || _faded) { foreach (var (id, v) in _views) v.Fade(id == _star ? 0 : _fade); _faded = _fade != 0; }
-        if ((_declutterIn -= dt) <= 0) { _declutterIn = 0.2f; Declutter(_camera.Camera, false); if (_bottom != null) Declutter(_bottom, true); }
+        if ((_declutterIn -= dt) <= 0) { _declutterIn = 0.2f; Declutter(_camera); }
         SyncMs = SyncMs * 0.95 + (Time.GetTicksUsec() - t) / 1000.0 * 0.05;
     }
 
     /// <summary>How far away a name may be from this camera. The setting goes from the front edge of the farm to its far end, so it means the same in every scene.</summary>
-    private float Reach(Camera3D camera, bool bottom)
+    private float Reach(Camera3D camera)
     {
-        float k = _settings.Current.Nameplates.Range; if (k <= 0) return -1; if (k >= 1) return float.MaxValue; var b = _sim.Enclosure; var c = camera.GlobalPosition; const float high = 2.6f; if (bottom) return Mathf.Lerp(30 - b[3], 30 - b[1], k);
+        float k = _settings.Current.Nameplates.Range; if (k <= 0) return -1; if (k >= 1) return float.MaxValue; var b = _sim.Enclosure; var c = camera.GlobalPosition; const float high = 2.6f; if (_bottom) return Mathf.Lerp(30 - b[3], 30 - b[1], k);
         float near = c.DistanceTo(new Vector3(Mathf.Clamp(c.X, b[0], b[2]), high, Mathf.Clamp(c.Z, b[1], b[3]))), far = 0; foreach (int x in new[] { 0, 2 }) foreach (int z in new[] { 1, 3 }) far = Math.Max(far, c.DistanceTo(new Vector3(b[x], high, b[z]))); return Mathf.Lerp(near, far, k);
     }
 
     /// <summary>Shows the nearest names and hides any that would overlap them, so a crowd stays readable. At the highest setting every name is shown, and those in the way move up.</summary>
-    private void Declutter(Camera3D camera, bool bottom)
+    private void Declutter(Camera3D camera)
     {
-        _placed.Clear(); _candidates.Clear(); bool all = _settings.Current.Nameplates.Range >= 1 || !_settings.Current.Nameplates.HideCovered; float reach = Reach(camera, bottom);
-        void Show(OstrichView v, bool on) { if (bottom) v.BottomNameShown = on; else v.NameplateShown = on; if (!on) v.LiftName(bottom, 0); }
+        _placed.Clear(); _candidates.Clear(); bool all = _settings.Current.Nameplates.Range >= 1 || !_settings.Current.Nameplates.HideCovered; float reach = Reach(camera);
+        void Show(OstrichView v, bool on) { v.NameplateShown = on; if (!on) v.LiftName(0); }
         var screen = camera.GetViewport().GetVisibleRect().Size; _art.Through(all);
         foreach (var v in _views.Values)
-            if (v.NameplateArea(camera, screen, bottom, reach) is { } a) _candidates.Add((v, a.Rect, (bottom ? v.BottomNameShown : v.NameplateShown) ? a.Distance - 1.5f : a.Distance)); else Show(v, false);
+            if (v.NameplateArea(camera, screen, _bottom, reach) is { } a) _candidates.Add((v, a.Rect, v.NameplateShown ? a.Distance - 1.5f : a.Distance)); else Show(v, false);
         // The bonus for names already visible stops two birds side by side from flickering.
         _candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
         foreach (var (v, rect, _) in _candidates)
         {
-            var at = rect; bool free = Free(at); if (all) { for (int i = 0; i < 40 && !free; i++) { float top = at.Position.Y; foreach (var r in _placed) if (r.Intersects(at)) top = Math.Min(top, r.Position.Y - rect.Size.Y - 1); if (top < 0) break; at.Position = new Vector2(at.Position.X, top); free = Free(at); } if (!free) at = rect; v.LiftName(bottom, rect.Position.Y - at.Position.Y); } else v.LiftName(bottom, 0);
-            if (!all) v.LiftName(bottom, 0); Show(v, free || all); if (free || all) _placed.Add(at);
+            var at = rect; bool free = Free(at); if (all) { for (int i = 0; i < 40 && !free; i++) { float top = at.Position.Y; foreach (var r in _placed) if (r.Intersects(at)) top = Math.Min(top, r.Position.Y - rect.Size.Y - 1); if (top < 0) break; at.Position = new Vector2(at.Position.X, top); free = Free(at); } if (!free) at = rect; v.LiftName(rect.Position.Y - at.Position.Y); } else v.LiftName(0);
+            if (!all) v.LiftName(0); Show(v, free || all); if (free || all) _placed.Add(at);
         }
     }
     private bool Free(Rect2 a) { foreach (var r in _placed) if (r.Intersects(a)) return false; return true; }

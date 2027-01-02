@@ -92,10 +92,8 @@ public sealed record CameraPresetConfig
     public float OrthoSize { get; init; } = 14;
     public float Near { get; init; } = 0.1f;
     public float Far { get; init; } = 400;
-    /// <summary>Transparent picture with the ostriches kept in a strip along the bottom.</summary>
-    public bool Overlay { get; init; }
-    /// <summary>Place and size are worked out from the shape of the picture instead of the numbers above.</summary>
-    public bool AutoFit { get; init; }
+    /// <summary>Views saved up to 1.0.0 for the bottom overlay, which now has a camera of its own. They are ignored.</summary>
+    public bool Overlay { get; init; } public bool AutoFit { get; init; }
 }
 
 /// <summary>What a kind of prop is. Colliders are boxes [cx, cy, cz, sx, sy, sz] in prop space.</summary>

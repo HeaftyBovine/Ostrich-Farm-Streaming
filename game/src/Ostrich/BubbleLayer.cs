@@ -14,7 +14,7 @@ public sealed partial class BubbleLayer : CanvasLayer
     private readonly Dictionary<string, Bubble> _bubbles = new(); private readonly Dictionary<ChatBubbles.Line, Bubble> _chat = new(ReferenceEqualityComparer.Instance); private readonly List<Rect2> _placed = new(); private readonly List<ChatBubbles.Line> _gone = new();
     private FlockView _flock = null!; private Camera3D _camera = null!; private SettingsService _settings = null!; private ChatBubbles _lines = null!; private bool _bottom;
 
-    /// <param name="bottom">For the bottom overlay, which does not show the barn.</param>
+    /// <param name="bottom">For the bottom overlay, which has sizes of its own.</param>
     public void Setup(EventBus bus, FlockView flock, Camera3D camera, SettingsService settings, ChatBubbles lines, bool bottom = false)
     {
         (_flock, _camera, _settings, _lines, _bottom) = (flock, camera, settings, lines, bottom); Name = "Bubbles";
@@ -32,6 +32,7 @@ public sealed partial class BubbleLayer : CanvasLayer
 
     public override void _Process(double delta)
     {
+        var over = _settings.Current.Overlay; if (_bottom && Visible != over.Bubbles) Visible = over.Bubbles;
         // A bubble per line of chat. A new line gets a new bubble.
         var lines = _lines.Shown; if (_chat.Count > 0 || lines.Count > 0)
         {
@@ -40,7 +41,7 @@ public sealed partial class BubbleLayer : CanvasLayer
             foreach (var l in lines) if (!_chat.ContainsKey(l)) { var b = new Bubble("", l.Said, "#4b5359", l.ViewerId); AddChild(b); MoveChild(b, 0); _chat[l] = b; }
         }
         if (_bubbles.Count == 0 && _chat.Count == 0) return;
-        var cam = _camera; var screen = cam.GetViewport().GetVisibleRect().Size; float whole = Math.Max(screen.Y * 0.024f, screen.X * 0.0135f), unit = whole * _settings.Current.Events.BubbleTextSize, m = unit * 0.6f; _placed.Clear();
+        var cam = _camera; var screen = cam.GetViewport().GetVisibleRect().Size; float whole = Math.Max(screen.Y * 0.024f, screen.X * 0.0135f), unit = whole * _settings.Current.Events.BubbleTextSize * (_bottom ? over.FenceTextSize : 1), m = unit * 0.6f; _placed.Clear();
         float? above = Conversation(cam, screen, unit, m);
         // From left to right, so neighbours are nudged apart consistently.
         foreach (var b in _bubbles.Values.OrderBy(b => _flock.Views.TryGetValue(b.ViewerId, out var v) ? v.Position.X : 0))
@@ -54,11 +55,11 @@ public sealed partial class BubbleLayer : CanvasLayer
         }
         // Nothing covers the one who has the fence.
         Rect2? clear = null; if (_flock.Spotlight is { } who && _flock.Views.TryGetValue(who, out var stage) && !cam.IsPositionBehind(stage.SpeechAnchor)) { Vector2 head = cam.UnprojectPosition(stage.SpeechAnchor), feet = cam.UnprojectPosition(stage.Position); float half = Math.Max(unit * 5, (feet.Y - head.Y) * 0.32f); clear = new Rect2(head.X - half, head.Y - unit * 1.2f, 2 * half, Math.Max(1, feet.Y - head.Y + unit)); }
-        float small = whole * _settings.Current.Chat.TextSize; var view = new Rect2(Vector2.Zero, screen);
+        float small = whole * _settings.Current.Chat.TextSize * (_bottom ? over.BubbleSize : 1); var view = new Rect2(Vector2.Zero, screen);
         foreach (var l in lines)
         {
             // The newest is placed first. One without room above its ostrich waits until there is some.
-            if (above != null && l.ViewerId == _lines.Stack[0].ViewerId) continue; var b = _chat[l]; bool star = _lines.OnFence?.ViewerId == l.ViewerId; if (!_flock.Views.TryGetValue(l.ViewerId, out var bird) || _bottom && bird.OnRoof || cam.IsPositionBehind(bird.SpeechAnchor)) { b.Visible = false; continue; }
+            if (above != null && l.ViewerId == _lines.Stack[0].ViewerId) continue; var b = _chat[l]; bool star = _lines.OnFence?.ViewerId == l.ViewerId; if (!_flock.Views.TryGetValue(l.ViewerId, out var bird) || cam.IsPositionBehind(bird.SpeechAnchor)) { b.Visible = false; continue; }
             var tip = cam.UnprojectPosition(bird.SpeechAnchor); if (!view.Grow(small).HasPoint(tip)) { b.Visible = false; continue; }
             float u = star ? unit : small, gap = u * 0.6f; b.Fit(u, screen.X * (star ? 0.36f : 0.2f)); var size = b.BoxSize; var pos = new Vector2(Math.Clamp(tip.X - size.X / 2, gap, Math.Max(gap, screen.X - size.X - gap)), Math.Max(gap, tip.Y - size.Y - u * 1.1f)); bool free = false;
             for (int i = 0; i < 4 && !free; i++) { free = true; foreach (var r in _placed) if (r.Intersects(new Rect2(pos, size).Grow(gap * .3f))) { free = false; pos.Y = r.Position.Y - size.Y - gap * .5f; break; } if (pos.Y < 0) { free = false; break; } }

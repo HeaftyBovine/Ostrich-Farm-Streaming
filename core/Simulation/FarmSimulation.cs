@@ -69,13 +69,15 @@ public sealed class FarmSimulation : IWorldQuery
     public float[] Enclosure => _scene.Enclosure;
     private readonly Rng _rng;
     private readonly Func<DateTimeOffset> _clock;
+    /// <summary>A second place for the same viewers, see StripFlock. Nothing is counted or saved here, and nobody leaves by themselves.</summary>
+    private readonly bool _mirror;
 
     public FarmSimulation(EventBus bus, SceneConfig scene, INavigation nav, IProfileStore store, ProfileFactory factory,
-        BehaviorCatalog behaviors, GameSettings settings, ulong seed, Func<DateTimeOffset>? clock = null)
+        BehaviorCatalog behaviors, GameSettings settings, ulong seed, Func<DateTimeOffset>? clock = null, bool mirror = false)
     {
         (_bus, _scene, _nav, _store, _factory, _behaviors, _settings) = (bus, scene, nav, store, factory, behaviors, settings);
         _spots = new SpotRegistry(scene.Pois); _roof = Measured(null);
-        _rng = new Rng(seed);
+        _rng = new Rng(seed); _mirror = mirror;
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         bus.Subscribe<ViewerChatted>(OnChat);
     }
@@ -147,11 +149,13 @@ public sealed class FarmSimulation : IWorldQuery
         bool isNew = profile == null || profile.Stats.Visits == 0;
         profile ??= _factory.Create(v.UserId, v.DisplayName, now);
         profile.DisplayName = v.DisplayName;
-        profile.LastSeen = now;
-        if (isNew) profile.Plates.FirstVisit = true;
-        // Leaving and returning in one session is still one visit.
-        if (_visited.Add(v.UserId)) profile.Stats.Visits++;
-        _store.MarkDirty(profile);
+        if (!_mirror)
+        {
+            profile.LastSeen = now; if (isNew) profile.Plates.FirstVisit = true;
+            // Leaving and returning in one session is still one visit.
+            if (_visited.Add(v.UserId)) profile.Stats.Visits++;
+            _store.MarkDirty(profile);
+        }
 
         var rng = new Rng(_rng.NextULong());
         var needs = new ValueSet<Need>();
@@ -228,13 +232,13 @@ public sealed class FarmSimulation : IWorldQuery
     {
         if (!_byId.Remove(viewerId, out var o)) return; _shoved.Remove(viewerId);
         _list.Remove(o); ReleaseSpot(viewerId);
-        o.Profile.LastSeen = _clock(); _store.MarkDirty(o.Profile);
+        if (!_mirror) { o.Profile.LastSeen = _clock(); _store.MarkDirty(o.Profile); }
         _bus.Publish(new OstrichRemoved(viewerId));
     }
 
     private void OnBehaviorEnded(Ostrich o, ActiveBehavior a, bool completed)
     {
-        if (!completed) return;
+        if (!completed || _mirror) return;
         switch (a.Definition.Counts)
         {
             case "meal": o.Profile.Stats.Meals++; break;
@@ -255,7 +259,7 @@ public sealed class FarmSimulation : IWorldQuery
         if (Get(viewerId) is not { Leaving: false, Abducted: false, Carried: false } o) return false; o.Behavior.Forget(); o.Behavior.Interrupt(o.Body, this); o.Behavior.Forget(); o.Carried = true; o.Body.Carry(o.Body.Position, o.Body.Yaw); return true;
     }
     /// <summary>Anywhere over the walking area, at the given height.</summary>
-    public void CarryTo(string viewerId, Vector3 p) { if (float.IsFinite(p.X + p.Y + p.Z) && Get(viewerId) is { Carried: true } o) { var e = _walkArea ?? _scene.Enclosure; o.Body.Carry(new Vector3(Math.Clamp(p.X, e[0], e[2]), Math.Max(0, p.Y), Math.Clamp(p.Z, e[1], e[3])), o.Body.Yaw); } }
+    public void CarryTo(string viewerId, Vector3 p) { if (float.IsFinite(p.X + p.Y + p.Z) && Get(viewerId) is { Carried: true } o) { var e = _scene.Enclosure; o.Body.Carry(new Vector3(Math.Clamp(p.X, e[0], e[2]), Math.Max(0, p.Y), Math.Clamp(p.Z, e[1], e[3])), o.Body.Yaw); } }
     public void PutDown(string viewerId) { if (Get(viewerId) is not { Carried: true } o) return; o.Carried = false; o.Body.Drop(_nav.ClosestPoint(o.Body.Position with { Y = 0 })); o.LastThink = Time; o.NextThink = Time + Locomotion.DropSeconds + 0.6; }
 
     // ---- Update --------------------------------------------------------------------------------
@@ -281,9 +285,11 @@ public sealed class FarmSimulation : IWorldQuery
             // Looking around 20 times a second is enough to steer. In turns, so that the work is spread out.
             if (Time >= o.NextLook) { o.NextLook = Time + 0.05 * o.Rng.Range(0.9f, 1.1f); o.Apart = Separation(o); o.Past = Around(o); }
             float moved = o.Body.Step(dt, o.Apart, _nav, o.Past);
-            var st = o.Profile.Stats;
-            st.DistanceMeters += moved; st.ActiveSeconds += dt;
-            if (o.Behavior.Current is { Phase: BehaviorPhase.Performing, Definition.Resting: true }) st.RestSeconds += dt;
+            if (!_mirror)
+            {
+                var st = o.Profile.Stats; st.DistanceMeters += moved; st.ActiveSeconds += dt;
+                if (o.Behavior.Current is { Phase: BehaviorPhase.Performing, Definition.Resting: true }) st.RestSeconds += dt;
+            }
             if (o.Body.Stuck) Recover(o);
         }
 
@@ -325,6 +331,7 @@ public sealed class FarmSimulation : IWorldQuery
             if (Vector3.Distance(o.Body.Position, ExitPoint) < 3 || ++o.LeaveAttempts > 5) { Remove(o.Id); return; }
             o.Behavior.Request(new BehaviorRequest("leave", BehaviorPriority.Administrative, "still leaving"), o.Body, this);
         }
+        if (_mirror) return;
         float limit = _settings.Population.InactiveMinutes * 60, tired = _settings.Population.BedMinutes * 60; double quiet = Time - o.LastActive;
         if (limit > 0 && !o.Leaving && quiet > limit && !Protected(o.Id)) SendHome(o.Id, "inactive");
         // Ostriches that were told to do something keep doing it.
@@ -443,23 +450,25 @@ public sealed class FarmSimulation : IWorldQuery
     public Vector3 PresentationPoint(string agentId)
     {
         var a = _scene.Presentation;
-        return _nav.ClosestPoint(new Vector3(Math.Clamp(a.Position[0], _walkArea?[0] ?? -999, _walkArea?[2] ?? 999) + _rng.Range(-a.Radius, a.Radius), 0, a.Position[1] + _rng.Range(-a.Radius, a.Radius) * 0.4f));
+        return _nav.ClosestPoint(new Vector3(a.Position[0] + _rng.Range(-a.Radius, a.Radius), 0, a.Position[1] + _rng.Range(-a.Radius, a.Radius) * 0.4f));
     }
 
     public Vector3 FrontPoint(Vector3 from, Rng rng)
     {
-        var e = _walkArea ?? _scene.Enclosure; float middle = (e[0] + e[2]) / 2, half = (e[2] - e[0]) * 0.28f; return _nav.ClosestPoint(new Vector3(Math.Clamp(from.X + rng.Range(-1.5f, 1.5f), middle - half, middle + half), 0, e[3] - rng.Range(0.1f, 0.7f)));
+        var e = _scene.Enclosure; float middle = (e[0] + e[2]) / 2, half = (e[2] - e[0]) * 0.28f; return _nav.ClosestPoint(new Vector3(Math.Clamp(from.X + rng.Range(-1.5f, 1.5f), middle - half, middle + half), 0, e[3] - rng.Range(0.1f, 0.7f)));
     }
     /// <summary>Set by SocialLife.</summary>
     public Func<string, Rng, string?> Company { get; set; } = (_, _) => null;
     public bool TryCompany(string agentId, Rng rng, out string friendId) { friendId = Company(agentId, rng) ?? ""; return friendId != ""; }
 
+    /// <summary>Longer ways on a wider field.</summary>
+    public float Roam { get; set; } = 1;
     public bool TryWanderPoint(Vector3 from, float min, float max, Rng rng, out Vector3 point)
     {
-        var e = WalkArea ?? _scene.Enclosure;
+        var e = _scene.Enclosure;
         for (int i = 0; i < 8; i++)
         {
-            float a = rng.Range(0, MathF.Tau), d = rng.Range(min, max);
+            float a = rng.Range(0, MathF.Tau), d = rng.Range(min, max) * Roam;
             var p = from + new Vector3(MathF.Sin(a) * d, 0, MathF.Cos(a) * d);
             // Outside the enclosure, aim back in. This also herds in anyone standing at the gate.
             if (p.X < e[0] || p.X > e[2] || p.Z < e[1] || p.Z > e[3])
@@ -470,49 +479,26 @@ public sealed class FarmSimulation : IWorldQuery
         point = default; return false;
     }
 
-    private float[]? _walkArea;
-    /// <summary>
-    /// A smaller area to stay in, as [minX, minZ, maxX, maxZ], or null for the whole enclosure. Troughs, bales and the barn are
-    /// left alone meanwhile. Whoever is outside comes over, except for ostriches the streamer has given something to do.
-    /// </summary>
-    public float[]? WalkArea
-    {
-        get => _walkArea;
-        set
-        {
-            bool had = _walkArea != null; _walkArea = value;
-            // Those who lay down in the open while the barn was out of the picture go there now.
-            if (value == null) { if (had) foreach (var o in _list) if (!o.Leaving && !o.Abducted && o.Behavior.Current?.Definition.Id == Bed) o.Behavior.Request(new BehaviorRequest(Bed, BehaviorPriority.Lurking, o.Behavior.Current.Reason), o.Body, this); return; }
-            foreach (var o in _list) if (!Inside(o.Body.Position) && !o.Leaving && !o.Abducted && o.Behavior.HeldId == null && o.Behavior.Current is { Priority: > BehaviorPriority.MajorEvent }) RequestBehavior(o.Id, new BehaviorRequest("walk", BehaviorPriority.Administrative, "coming into the picture"));
-        }
-    }
-    private bool Inside(Vector3 p) => _walkArea is not { } a || (p.X >= a[0] - 1 && p.X <= a[2] + 1 && p.Z >= a[1] - 1 && p.Z <= a[3] + 1);
-
-    public bool TryReserveSpot(string type, string agentId, Vector3 near, out Vector3 spot, out Vector3 lookAt) { spot = lookAt = default; return _walkArea == null && _spots.TryReserve(type, agentId, near, out spot, out lookAt); }
+    public bool TryReserveSpot(string type, string agentId, Vector3 near, out Vector3 spot, out Vector3 lookAt) => _spots.TryReserve(type, agentId, near, out spot, out lookAt);
     public void ReleaseSpot(string agentId) { _spots.Release(agentId); foreach (var p in _perches.Where(p => p.Value == agentId).Select(p => p.Key).ToList()) _perches.Remove(p); if (_onRoof == agentId) _onRoof = null; }
 
     public bool TryReservePerch(string agentId, out Vector3 ground, out Vector3 perch)
     {
-        ReleaseSpot(agentId);
-        for (int i = 0; i < _scene.Perches.Count; i++)
-        {
-            if (!_perches.TryAdd(i, agentId)) continue;
-            var c = _scene.Perches[i]; ground = _nav.ClosestPoint(new Vector3(c.Ground[0], 0, c.Ground[1])); perch = new Vector3(c.Top[0], c.Top[1], c.Top[2]); return true;
-        }
+        // The nearest free one.
+        ReleaseSpot(agentId); var from = Get(agentId)?.Body.Position ?? default; int best = -1; float far = float.MaxValue;
+        for (int i = 0; i < _scene.Perches.Count; i++) { var g = _scene.Perches[i].Ground; float d = Vector2.DistanceSquared(new(g[0], g[1]), new(from.X, from.Z)); if (!_perches.ContainsKey(i) && d < far) (best, far) = (i, d); }
+        if (best >= 0) { _perches[best] = agentId; var c = _scene.Perches[best]; ground = _nav.ClosestPoint(new Vector3(c.Ground[0], 0, c.Ground[1])); perch = new Vector3(c.Top[0], c.Top[1], c.Top[2]); return true; }
         ground = perch = default; return false;
     }
 
-    /// <summary>In the barn from the back to the front, then on the grass before it. While only the front strip is in the picture, right there.</summary>
+    /// <summary>In the barn from the back to the front, then on the grass before it. Without any of these, right there.</summary>
     public bool TryReserveBed(string agentId, Vector3 near, Rng rng, out Vector3 spot, out Vector3? lookAt)
     {
         lookAt = null;
-        if (_walkArea == null)
-        {
-            if (_spots.TryReserveFirst("shelter", agentId, out spot, out var look)) { lookAt = look; return true; }
-            // Somebody who only dozes in there gets up for one who has come to stay.
-            if (_spots.Owners("shelter").Select(Get).FirstOrDefault(o => o is { InBed: false }) is { } guest) { guest.Behavior.Interrupt(guest.Body, this); if (_spots.TryReserveFirst("shelter", agentId, out spot, out look)) { lookAt = look; return true; } }
-            if (_spots.TryReserveFirst("barn_front", agentId, out spot, out look)) { lookAt = look; return true; }
-        }
+        if (_spots.TryReserveFirst("shelter", agentId, out spot, out var look)) { lookAt = look; return true; }
+        // Somebody who only dozes in there gets up for one who has come to stay.
+        if (_spots.Owners("shelter").Select(Get).FirstOrDefault(o => o is { InBed: false }) is { } guest) { guest.Behavior.Interrupt(guest.Body, this); if (_spots.TryReserveFirst("shelter", agentId, out spot, out look)) { lookAt = look; return true; } }
+        if (_spots.TryReserveFirst("barn_front", agentId, out spot, out look)) { lookAt = look; return true; }
         return TryWanderPoint(near, 1, 5, rng, out spot);
     }
 

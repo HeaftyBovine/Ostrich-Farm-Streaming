@@ -144,13 +144,20 @@ public sealed partial class OverlaysPage : Page
 
     // ---- The view for the lower edge ----------------------------------------------------------------
 
-    public const string BottomSection = "Bottom overlay";
+    public const string BottomSection = "Bottom overlay"; private TextureRect? _low;
+    /// <summary>The small picture on this page is only drawn while it can be seen.</summary>
+    public override void _Process(double delta) { base._Process(delta); S.Sources.Preview = IsVisibleInTree() && _low != null && _low.IsVisibleInTree() && GetWindow().Mode != Window.ModeEnum.Minimized; }
+    public override void _ExitTree() { base._ExitTree(); S.Sources.Preview = false; }
     private void Bottom()
     {
-        Section(BottomSection); var over = S.Settings.Current; var state = Add(Ui.Note("")); OnLive(() => state.Text = over.Overlay.Active ? "On. The background is transparent and the ostriches stay in a strip along the bottom. Choose any other scene to leave." : "A view for the lower edge of your stream: seen from the front, transparent, with everybody close to the bottom.");
-        Buttons(("Use the bottom overlay", () => { if (S.Camera.Presets().Select(p => p.Preset).FirstOrDefault(p => p.Overlay && p.AutoFit) is { } p) S.Camera.Apply(p, false); }));
-        Slider("Size of the ostriches", 50, 300, 5, () => over.Overlay.Size * 100, v => S.Settings.Change(s => s.Overlay.Size = (float)v / 100), "%", "Larger ostriches also get a narrower strip to walk in, so nobody leaves the picture.");
-        Choice("Show with them", ["The front fence", "Nothing", "Everything on the farm"], () => (int)over.Overlay.Scenery, v => S.Settings.Change(s => s.Overlay.Scenery = (Core.Config.OverlayScenery)v)); Toggle("Shadows on the ground", () => over.Overlay.Shadows, v => S.Settings.Change(s => s.Overlay.Shadows = v)); Note("The fence always appears while somebody is standing on it. It is also a browser source of its own: see Set up in OBS.");
+        Section(BottomSection); var c = S.Settings.Current; Core.Config.OverlaySettings O() => S.Settings.Current.Overlay; Note("A picture of its own for the lower edge of your stream. The same ostriches, on a field as wide as the picture. Nothing here changes the farm.");
+        _low = new TextureRect { Texture = S.Low.Picture.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, Material = BroadcastOutput.SeeThroughView, CustomMinimumSize = new Vector2(0, 150) }; var frame = new PanelContainer(); frame.AddChild(_low); Add(frame);
+        void Size(string name, float from, float to, Func<float> get, Action<Core.Config.OverlaySettings, float> set, string? about = null) => Slider(name, from, to, 5, () => get() * 100, v => S.Settings.Change(s => set(s.Overlay, (float)v / 100)), "%", about);
+        Buttons([.. new[] { ("Micro", 0.2f), ("Small", 0.5f), ("Normal", 1f), ("Large", 1.6f) }.Select(p => (p.Item1, (Action)(() => S.Settings.Change(s => s.Overlay.Size = p.Item2))))]);
+        Size("Ostrich size", 15, 300, () => O().Size, (o, v) => o.Size = v, "The field always fills the whole width. The smaller the ostriches, the more room they have to run."); Size("Size on the fence", 100, 600, () => O().StarSize, (o, v) => o.StarSize = v, "Compared with the others. Makes a very small one visible while it has the fence."); Size("Fence size", 25, 300, () => O().FenceSize, (o, v) => o.FenceSize = v, "Compared with the ostriches.");
+        Toggle("Show names", () => O().Names, v => S.Settings.Change(s => s.Overlay.Names = v)); Size("Name size", 30, 300, () => O().NameSize, (o, v) => o.NameSize = v, "Compared with the names in the farm."); Toggle("Show speech bubbles", () => O().Bubbles, v => S.Settings.Change(s => s.Overlay.Bubbles = v)); Size("Bubble size", 30, 300, () => O().BubbleSize, (o, v) => o.BubbleSize = v); Size("Fence message size", 30, 300, () => O().FenceTextSize, (o, v) => o.FenceTextSize = v);
+        Toggle("Front fence", () => O().Scenery == Core.Config.OverlayScenery.FrontFence, v => S.Settings.Change(s => s.Overlay.Scenery = v ? Core.Config.OverlayScenery.FrontFence : Core.Config.OverlayScenery.Nothing), "It always appears while somebody is standing on it."); Toggle("Shadows on the ground", () => O().Shadows, v => S.Settings.Change(s => s.Overlay.Shadows = v));
+        Toggle("Show it in the broadcast window", () => O().Active, v => S.Settings.Change(s => s.Overlay.Active = v), "Instead of the farm. A browser source does not need this."); Buttons(("Set up in OBS", () => Panel.OpenPage("Twitch and OBS").OpenPart(StreamPage.SourcesPart)));
     }
     /// <summary>Opens the list at the bottom overlay.</summary>
     public void ShowBottom() { Open(null); if (Entries.FirstOrDefault(e => e.Section == BottomSection) is { } e) Find(e); }

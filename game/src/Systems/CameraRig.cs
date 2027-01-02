@@ -19,7 +19,7 @@ public sealed partial class CameraRig : Node3D
     private double _saveIn = -1;
     private CameraPresetConfig? _own, _goal;
 
-    public Camera3D Camera { get; } = new() { Current = true, CullMask = World.Layers.NormalCamera };
+    public Camera3D Camera { get; } = new() { Current = true };
     public event Action? Changed;
     public event Action? PresetsChanged;
     public bool Locked => _settings.Current.Camera.Locked;
@@ -30,11 +30,11 @@ public sealed partial class CameraRig : Node3D
         Name = "CameraRig";
         AddChild(Camera);
         Reload();
-        var last = _saved.FirstOrDefault(p => p.Name == LastUsed) ?? scene.Cameras[0]; Move(last, false); if (settings.Current.Overlay.Active != last.Overlay) settings.Change(s => s.Overlay.Active = last.Overlay);
-        _saveIn = -1; settings.Changed += Refit; Camera.Attributes = _lens;
+        var last = _saved.FirstOrDefault(p => p.Name == LastUsed) ?? scene.Cameras[0]; Move(last, false);
+        _saveIn = -1; Camera.Attributes = _lens;
     }
 
-    private void Reload() { _db.Flush(); _saved = _db.CameraPresets(_scene.Id); PresetsChanged?.Invoke(); }
+    private void Reload() { _db.Flush(); _saved = _db.CameraPresets(_scene.Id).Where(p => !p.Overlay && !p.AutoFit).ToList(); PresetsChanged?.Invoke(); }
 
     /// <summary>User presets first, then the ones shipped with the scene that the user has not replaced.</summary>
     public IEnumerable<(CameraPresetConfig Preset, bool BuiltIn)> Presets()
@@ -49,7 +49,7 @@ public sealed partial class CameraRig : Node3D
         return new CameraPresetConfig
         {
             Name = name, Position = [p.X, p.Y, p.Z], Rotation = [r.X, r.Y, r.Z], Fov = Camera.Fov, OrthoSize = Camera.Size,
-            Orthographic = Camera.Projection == Camera3D.ProjectionType.Orthogonal, Near = Camera.Near, Far = Camera.Far, Overlay = _settings.Current.Overlay.Active, AutoFit = _fitted,
+            Orthographic = Camera.Projection == Camera3D.ProjectionType.Orthogonal, Near = Camera.Near, Far = Camera.Far,
         };
     }
 
@@ -89,48 +89,7 @@ public sealed partial class CameraRig : Node3D
 
     public void Apply(CameraPresetConfig p, bool smooth)
     {
-        Release(); bool was = _settings.Current.Overlay.Active;
-        // Scenery appears and disappears at once, so the camera does not travel either.
-        if (p.Overlay || was) smooth = false;
-        Move(p, smooth); if (was != p.Overlay) _settings.Change(s => s.Overlay.Active = p.Overlay);
-    }
-
-    // ---- Overlay for the bottom of a stream ------------------------------------------------------
-
-    private const float OverlayPitch = 7, OverlayFront = 9.62f; // degrees down, and the foot of the front fence
-    private bool _fitted; private (float, float) _fitFor;
-    private float Aspect => _settings.Current.Broadcast.Width / (float)_settings.Current.Broadcast.Height;
-    /// <summary>Metres across the picture in the overlay view.</summary>
-    private float OverlayWidth => (_scene.Enclosure[2] - _scene.Enclosure[0] + 1) / _settings.Current.Overlay.Size;
-
-    /// <summary>
-    /// Straight from the front and nearly level, without perspective: everybody is equally large and stands close to the bottom edge,
-    /// whatever the shape of the picture. The rest of the picture stays empty for the stream underneath.
-    /// </summary>
-    private CameraPresetConfig Fit(CameraPresetConfig p)
-    {
-        if (!p.AutoFit) return p; var (at, turn, height) = BottomPose(Aspect); return p with { Position = at, Rotation = turn, Orthographic = true, OrthoSize = height, Near = 0.1f, Far = 120 };
-    }
-    /// <summary>Position, rotation and height in metres of the overlay view for a picture of this shape.</summary>
-    public (float[] Position, float[] Rotation, float Height) BottomPose(float aspect)
-    {
-        float height = OverlayWidth / aspect, a = Mathf.DegToRad(OverlayPitch); const float z = 26;
-        float middle = -OverlayFront * Mathf.Sin(a) - 0.06f + height / 2; // measured along the picture's own up direction
-        return ([0, (middle + z * Mathf.Sin(a)) / Mathf.Cos(a), z], [-OverlayPitch, 0, 0], height);
-    }
-
-    private void Refit() { if (_fitted && _settings.Current.Overlay.Active && _fitFor != (OverlayWidth, Aspect)) Move(Capture(""), false); }
-
-    /// <summary>Where ostriches have to be to appear in the overlay view, as [minX, minZ, maxX, maxZ]. Null in every other view.</summary>
-    /// <summary>True while the bottom overlay source is in use and ostriches should stay in it.</summary>
-    public bool BottomWatched { get; set; }
-    public float[]? Strip
-    {
-        get
-        {
-            if (!_settings.Current.Overlay.Active && !BottomWatched) return null; var e = _scene.Enclosure; float half = Math.Max(2, OverlayWidth / 2 - 1.3f), x = _fitted || !_settings.Current.Overlay.Active ? 0 : Math.Clamp(Camera.Position.X, e[0] + half, Math.Max(e[0] + half, e[2] - half));
-            return [Math.Max(e[0], x - half), 2.2f, Math.Min(e[2], x + half), e[3] - 0.3f];
-        }
+        Release(); Move(p, smooth);
     }
 
     // ---- Depth blur ------------------------------------------------------------------------------
@@ -149,7 +108,7 @@ public sealed partial class CameraRig : Node3D
 
     private void Move(CameraPresetConfig p, bool smooth)
     {
-        _fitted = p.AutoFit; if (_fitted) _fitFor = (OverlayWidth, Aspect); p = Fit(p); _goal = p;
+        _goal = p;
         _tween?.Kill();
         var pos = new Vector3(p.Position[0], p.Position[1], p.Position[2]);
         var rot = new Vector3(p.Rotation[0], p.Rotation[1], p.Rotation[2]);
@@ -167,7 +126,7 @@ public sealed partial class CameraRig : Node3D
     }
 
     private void Touch() { _saveIn = 1; Changed?.Invoke(); }
-    private bool Begin() { if (Locked) return false; _tween?.Kill(); _fitted = false; Release(); return true; }
+    private bool Begin() { if (Locked) return false; _tween?.Kill(); Release(); return true; }
 
     // ---- Interactive controls, driven by the live preview ----------------------------------------
 

@@ -26,16 +26,12 @@ public partial class OstrichFigure : Node3D
     {
         (Profile, _assets, _catalog) = (who, assets, catalog); var root = model.Instantiate<Node3D>(); AddChild(root);
         _mesh = AssetLibrary.Find<MeshInstance3D>(root) ?? throw new InvalidOperationException("ostrich.glb contains no mesh"); _skeleton = AssetLibrary.Find<Skeleton3D>(root) ?? throw new InvalidOperationException("ostrich.glb contains no skeleton");
-        _rig = new OstrichRig(_skeleton); _mesh.Layers = _seen; _mesh.ExtraCullMargin = 1.2f; SetLook(look);
+        _rig = new OstrichRig(_skeleton); _mesh.ExtraCullMargin = 1.2f; SetLook(look);
     }
     /// <summary>The same body for somebody else.</summary>
     protected void Become(OstrichProfile who) { Profile = who; _appearance = null; _wardrobeVersion = -1; }
     /// <summary>Follows changes of colours and cosmetics.</summary>
     protected void Update() { if (!ReferenceEquals(_appearance, Profile.Appearance)) Refresh(); if (_wardrobeVersion != Profile.Wardrobe.Version) Dress(); }
-
-    private uint _seen = Layers.Both;
-    /// <summary>Which cameras see it.</summary>
-    protected uint SeenBy { set { if (_seen == value) return; _seen = value; _mesh.Layers = value; if (_inside != null) _inside.Layers = value; foreach (var m in _worn.Values) m.Layers = value; } }
 
     protected void Paint()
     {
@@ -48,17 +44,22 @@ public partial class OstrichFigure : Node3D
     public void SetLook(OstrichLook look)
     {
         if (ReferenceEquals(look, _look)) return; _look = look; _mesh.Mesh = look.Body; _mesh.Skin = look.Skin; _inside?.QueueFree(); _inside = null;
-        if (look.Inside != null) { _inside = new MeshInstance3D { Mesh = look.Inside, Skin = look.InsideSkin, ExtraCullMargin = 1.2f, Layers = _seen }; _skeleton.AddChild(_inside); _inside.Skeleton = new NodePath(".."); }
+        if (look.Inside != null) { _inside = new MeshInstance3D { Mesh = look.Inside, Skin = look.InsideSkin, ExtraCullMargin = 1.2f }; _skeleton.AddChild(_inside); _inside.Skeleton = new NodePath(".."); }
         Paint(); Refresh(); Selected = _selected; if (_wardrobeVersion >= 0) Dress();
     }
 
     public bool Selected { get => _selected; set { _selected = value; Each("highlight", value ? 1f : 0f); } }
     private void Each(string name, Variant value) { _mesh.SetInstanceShaderParameter(name, value); _inside?.SetInstanceShaderParameter(name, value); }
 
+    private float _grow = 1;
+    /// <summary>Larger or smaller than this ostrich normally is, reached within a moment.</summary>
+    public void GrowTo(float size, float dt) { if (_grow == size) return; _grow = Mathf.Lerp(_grow, size, 1 - Mathf.Exp(-5 * dt)); if (Math.Abs(_grow - size) < 0.005f) _grow = size; Resize(); }
+    private void Resize() { var a = Profile.Appearance; Scale = new Vector3(a.BodyScale, a.BodyScale * a.HeightScale, a.BodyScale) * _grow; }
+
     private void Refresh()
     {
         var a = _appearance = Profile.Appearance;
-        Scale = new Vector3(a.BodyScale, a.BodyScale * a.HeightScale, a.BodyScale);
+        Resize();
         void C(string n, string hex) => Each(n, new Color(hex));
         C("feather_color", a.Feather); C("plume_color", a.Plume); C("neck_color", a.Neck); C("leg_color", a.Legs); C("beak_color", a.Beak);
         Each("feather_variation", a.FeatherVariation);
@@ -75,7 +76,7 @@ public partial class OstrichFigure : Node3D
             if (_catalog.Get(id) is not { } item || _assets.Cosmetic(item.ModelName) is not { } c) continue;
             var m = new MeshInstance3D
             {
-                Mesh = _look.Wear(c.Mesh), Skin = c.Skin, MaterialOverride = Fading ? _look.WornFaded : _look.WornSolid, ExtraCullMargin = 1.2f, Layers = _seen,
+                Mesh = _look.Wear(c.Mesh), Skin = c.Skin, MaterialOverride = Fading ? _look.WornFaded : _look.WornSolid, ExtraCullMargin = 1.2f,
                 CastShadow = !_look.Shadow || slot is CosmeticSlot.Glasses or CosmeticSlot.Neck ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
             };
             _skeleton.AddChild(m); m.Skeleton = new NodePath("..");
@@ -111,34 +112,27 @@ public sealed partial class OstrichView : OstrichFigure
     public void Fade(float amount)
     {
         if (amount == _faded) return;
-        bool was = _faded > 0.001f, now = amount > 0.001f; _faded = amount; _tag.Fade(1 - amount); _low?.Fade(1 - amount);
+        bool was = _faded > 0.001f, now = amount > 0.001f; _faded = amount; _tag.Fade(1 - amount);
         if (was == now) return;
         Paint();
     }
 
     protected override bool Fading => _faded > 0.001f;
     // The name moves up to clear tall hats and balloons.
-    protected override void Dressed() { _tag.Position = new Vector3(0, Top + 0.17f, 0.35f); if (_low != null) _low.Position = _tag.Position; }
-    /// <summary>The name for the bottom overlay source. Names are sized for one camera, so a second camera needs its own.</summary>
-    private NameTag? _low; private NameplateArt _art = null!;
-    public void SetBottomName(bool on)
-    {
-        if (on == (_low != null)) return; if (!on) { _low!.QueueFree(); _low = null; return; }
-        _low = new NameTag(); AddChild(_low); _low.Setup(_art); _low.Position = _tag.Position; Layers.Set(_low, Layers.OnlyBottom); Label(); _low.Shown = false;
-    }
+    protected override void Dressed() { _tag.Position = new Vector3(0, Top + 0.17f, 0.35f); }
     public void Setup(Bird bird, PackedScene model, OstrichLook look, AssetLibrary assets, CosmeticCatalog catalog, NameplateService plates, NameplateArt art)
     {
         _plates = plates; Bird = bird; Name = "Ostrich"; Build(bird.Profile, model, look, assets, catalog);
         _seed = new Rng(Rng.StableHash(bird.Id)).Unit(); _phase = _seed; _skip = (int)(_seed * 97);
-        AddChild(_tag); _tag.Setup(_art = art);
+        AddChild(_tag); _tag.Setup(art);
     }
 
-    public void ApplySettings(NameplateSettings s) { _nameSettings = s; Label(); if (!s.Visible) { _tag.Shown = false; if (_low != null) _low.Shown = false; } }
+    public void ApplySettings(NameplateSettings s) { _nameSettings = s; Label(); if (!s.Visible) _tag.Shown = false; }
 
     private void Label()
     {
         var p = Bird.Profile; _plateVersion = p.Plates.Version; _shownName = p.DisplayName;
-        foreach (var tag in new[] { _tag, _low }) { if (tag == null) continue; tag.Show(p.DisplayName, _nameSettings.FontSize, _nameSettings.ShowPlates ? _plates.Resolve(p.Plates) : null, _nameSettings.ShowCaptions); if (_faded > 0) tag.Fade(1 - _faded); }
+        _tag.Show(p.DisplayName, _nameSettings.FontSize, _nameSettings.ShowPlates ? _plates.Resolve(p.Plates) : null, _nameSettings.ShowCaptions); if (_faded > 0) _tag.Fade(1 - _faded);
     }
 
     private static bool InView(Plane[] planes, Vector3 at, float reach) { foreach (var p in planes) if (p.DistanceTo(at) > reach) return false; return true; }
@@ -151,15 +145,14 @@ public sealed partial class OstrichView : OstrichFigure
         // Bounced by the vehicle: a turn and a wobble, no harm done.
         Rotation = new Vector3(-b.Slope * 0.95f - b.Tumble, b.Yaw + b.Spin * 1.6f + b.Twirl, b.Spin * 0.45f);
         if (Bird.Carried || _sway.LengthSquared() > 1e-5f) Swing(dt);
-        // The bottom overlay has no barn, so nobody may float where it would be.
-        OnRoof = b.Raised && Bird.Behavior.Current?.Roof != null; SeenBy = OnRoof ? 1u : Layers.Both;
+        OnRoof = b.Raised && Bird.Behavior.Current?.Roof != null;
 
         // Time always advances, so skipped birds stay in step with their movement when they are next posed.
         _pending += dt;
         var eye = Position + Vector3.Up * 1.4f;
         bool visible = InView(planes, eye, 1.6f);
         int every = !visible ? 12 : camera.DistanceTo(eye) > fullRateDistance ? 3 : 1;
-        if (b.Raised || b.Dazed || Bird.Abducted || Bird.Carried || _low != null && b.Position.Z > 1) every = 1;
+        if (b.Raised || b.Dazed || Bird.Abducted || Bird.Carried) every = 1;
         if (++_skip % every != 0) return;
         Animate(_pending); _pending = 0;
     }
@@ -197,17 +190,16 @@ public sealed partial class OstrichView : OstrichFigure
     /// </summary>
     public (Rect2 Rect, float Distance)? NameplateArea(Camera3D camera, Vector2 screen, bool bottom, float limit)
     {
-        var tag = bottom ? _low : _tag; if (!_nameSettings.Visible || tag == null || bottom && OnRoof) return null;
+        var tag = _tag; if (!_nameSettings.Visible) return null; tag.Above = bottom;
         // Whoever is on the fence always has a name. At the very lowest setting nobody else has.
         float d = bottom ? 30 - tag.GlobalPosition.Z : camera.GlobalPosition.DistanceTo(tag.GlobalPosition); bool star = Bird.Body.Raised && !OnRoof; if (!star && (limit < 0 || d > limit && !Selected && !OnRoof)) return null;
         return tag.Fit(camera, screen) is { } rect ? (rect, star || Selected && !bottom ? 0 : d) : null;
     }
     /// <summary>Moves the name up on the picture by this much, so that it does not cover another one.</summary>
-    public void LiftName(bool bottom, float pixels) => (bottom ? _low : _tag)?.LiftTo(pixels);
+    public void LiftName(float pixels) => _tag.LiftTo(pixels);
 
     /// <summary>Where a speech bubble should point: just above the name.</summary>
-    public Vector3 SpeechAnchor => _tag.GlobalPosition + _tag.Lifted + Vector3.Up * 0.24f;
-    public bool BottomNameShown { get => _low?.Shown == true; set { if (_low != null) _low.Shown = value; } }
+    public Vector3 SpeechAnchor => _tag.GlobalPosition + _tag.Lifted + Vector3.Up * (_tag.Above ? Math.Max(0.24f, _tag.HalfHeight) : 0.24f);
     public float NameDrawnAbove => _tag.DrawnAbove;
     public bool NameplateShown { get => _tag.Shown; set => _tag.Shown = value; }
 

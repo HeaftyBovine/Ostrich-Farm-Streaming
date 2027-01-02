@@ -1,5 +1,21 @@
 # Progress report
 
+## Update: version 1.1.0, 2 January 2027
+
+| Requested | Status |
+| --- | --- |
+| Bottom overlay with its own render | Implemented, with its own world and movement. The farm is not affected any more |
+| Overlay 1920 wide, all of it to run on, also with micro ostriches | Implemented, 15% to 300%. At 15% the field is almost seven times as wide as the farm |
+| Own sizes for text, fence, bubbles and the rest | Implemented: six sliders and four switches, with a small live picture |
+| Card in an empty farm: close button, goes with the first ostrich, version, update check, live status, change notes | Implemented |
+| Words that Twitch bans, in a file | Implemented as a list of slurs in an editable text file. **Not Twitch's own list**, which is not public |
+| Alignment lines in the overlay editor | Implemented: three across, three down, faint, can be switched off. Parts catch on them |
+| Chat commands for the signed-in account and TooManyHooks | Implemented: give, equip, set, scene and short forms. **Limit:** Twitch shows "Unrecognized command" for most messages with a slash, so `!` works too |
+
+Checks: 333 automated tests and 107 checks of the acceptance run pass, and two runs with 1000 random actions each. The second field costs 0.22 ms per picture with 62 ostriches, without drawing. Overlay, card, editor and pages were checked in pictures.
+
+Not tried yet: the commands and the overlay in a real stream, and what drawing a second world costs on a real graphics card.
+
 ## Update: version 1.0.0, 1 January 2027
 
 The first public version.

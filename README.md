@@ -5,7 +5,7 @@ Made by **TooManyHooks**.
 
 ![The Welcome page](docs/welcome.jpg)
 
-**Version 1.0.0**, the first public release. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. What was tested and what was not is in `docs/PHASE_1_REPORT.md`.
+**Version 1.1.0.** Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. What was tested and what was not is in `docs/PHASE_1_REPORT.md`.
 
 ## Install (Windows 10 or 11, 64-bit)
 
@@ -122,6 +122,23 @@ An ostrich stands for a real chatter, so it never says anything that chatter did
 - Colours, light, weather and lamps are in `game/config/worlds.json`. Models are in `game/assets/models/worlds`, made by `tools/build_worlds.py`.
 - Photograph them with `<godot.exe> --path game -- --world-sheet=C:\temp\worlds` (add `--effects` for the transitions).
 
+## Chat commands for the streamer
+
+They work for the Twitch account that is signed in, and for TooManyHooks, who made the app. Both can be switched off under **Redeems** > **Commands**. Nobody else can use them.
+
+| Command | What it does |
+|---|---|
+| `!give @name hat beanie` | Unlocks it for good and puts it on. Without a name it is for you, and `!hat beanie` is the short form |
+| `!equip @name look skeleton` | Puts it on without unlocking. Gone when something else takes its place or the app closes |
+| `!set @name size 100%`, `!size 80%` | Size (70 to 140%), `height` (80 to 120%) or `color` |
+| `!scene top down` | Moves the camera to a scene |
+
+Types: `hat`, `glasses`, `neck`, `back`, `name` (nameplate), `look`, `size`, `height`, `color`. `none` takes something off. A `/` works as well, but Twitch keeps most messages that begin with one to itself.
+
+## Blocked words
+
+**Events** > **Bubbles** has a field for your own words and a list of slurs in a text file, `%APPDATA%\OstrichFarm\blocked-words.txt`. **Open the list** opens it, and it counts as soon as it is saved. Twitch does not publish the list behind its own filter, so this is not a copy of it.
+
 ## Nameplates
 
 Shown automatically: what the viewer chose, else Broadcaster, else Moderator, else VIP, else their latest raid, else first-time, else a plain name.
@@ -158,7 +175,9 @@ The **Graphics** page, under Setup, has three parts.
 
 ## Bottom overlay
 
-The camera **Bottom overlay** is made for the lower edge of a stream. The background is transparent, the view is straight from the front, and the ostriches stay in a strip along the bottom. It fits any picture shape. Its button, size, scenery and shadows are under **Overlays** > **Bottom overlay**. Choose any other scene to leave. Automatic camera moves pause while it is on.
+A transparent picture of its own for the lower edge of a stream. The same ostriches, seen straight from the front, on a field that is always as wide as the picture: the smaller they are, the more room they have to run. Nothing here changes the farm, and both can be on stream at once.
+
+**Overlays** > **Bottom overlay** sets the sizes of the ostriches, the one on the fence, the fence, the names, the speech bubbles and the messages on the fence, each for itself, with a small live picture above. Use it in OBS as the browser source below, or show it in the broadcast window instead of the farm with the switch on the same page.
 
 ## OBS
 
@@ -169,10 +188,10 @@ Everything can be added in two ways, all under **Twitch and OBS**.
 | Address | Shows |
 |---|---|
 | `http://localhost:47820/farm` | The farm with the chosen camera |
-| `http://localhost:47820/bottom` | The bottom overlay, always transparent, with a camera of its own |
+| `http://localhost:47820/bottom` | The bottom overlay, always transparent, with a world of its own |
 | `http://localhost:47820/overlays` | The alerts, with sound |
 
-They keep running while Ostrich Farm is minimized or in the tray. Nothing is drawn for a source nobody uses. While the bottom overlay source is in use, ostriches stay near the front fence; this can be switched off. Farm and bottom overlay cost more work than capturing a window, because every frame is packed and unpacked. Frame rate, resolution and sharpness can be set.
+They keep running while Ostrich Farm is minimized or in the tray. Nothing is drawn for a source nobody uses. Farm and bottom overlay cost more work than capturing a window, because every frame is packed and unpacked. Frame rate, resolution and sharpness can be set.
 
 **Windows.** The broadcast window takes the least work.
 

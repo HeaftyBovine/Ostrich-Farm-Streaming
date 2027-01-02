@@ -207,6 +207,14 @@ Twitch says which parts of a message are emotes. `Said` keeps a stand-in charact
 - **Capsules:** `Capsule` works out bubble, cloud, sign, ribbon and burst as polygons for every size. Card, framed board and ticket hold several things and come first for the backdrop, the shape behind a whole alert. `capsules.js` has the same rules for the page, and a test compares both point by point. Bubble and cloud point at the talking ostrich only when they hold nothing but `{message}`.
 - **Editor:** `LayoutEditor` has a tab per part. `RichEdit` is the text field, drawn with the same `RichLayout` as the preview. The included alerts have fixed ids and cannot be removed.
 
+### Commands of the streamer
+
+`TwitchEvents` passes every message that begins with `/` or `!` on as `ChatCommand`, before the accounts without an ostrich are left out. `OwnerCommands` acts only if the sender's user id is that of the signed-in account, or the login is that of the developer and `commands.developer` is on. Both come from Twitch, never from the text or the display name. It reaches cosmetics, nameplates, looks, shape and camera scenes, and nothing else. Lent things live in `Wardrobe.Shown`, `PlateCollection.Lent` and `OstrichProfile.Borrowed`, which are never saved.
+
+### Word list
+
+`WordList` turns the file into one expression without backtracking, so that no message can make it slow. Letters may be repeated or replaced, never left out: with one letter less a slur can be a country. `WordFile` keeps the file beside the database, reads it again when it changes, and replaces it with a newer list only if nobody has edited it.
+
 ### Only their own words
 
 An ostrich stands for a real chatter and never says anything that chatter did not write. This holds for every new feature:
@@ -230,7 +238,7 @@ Rewards that Ostrich Farm did not create arrive as `OtherRewardRedeemed`. `OwnRe
     Picture ---------+                                     +-> /farm
     BottomPicture ---+-> pack.gdshader -> readback -> JPEG -+-> /bottom     (own threads)
 
-- `FarmSources` offers the normal picture and the bottom overlay. The second has a camera, viewport, bubbles and name tags of its own (`Layers`), and is only drawn while a browser watches, plus ten seconds.
+- `FarmSources` offers the normal picture and the bottom overlay. The second is `OverlayFarm`, and only runs while a browser, the broadcast window or the settings page shows it, plus ten seconds.
 - **Transparency:** JPEG has none, so the lower half of a see-through picture holds how solid each point is. The page puts both together with WebGL, or slowly without it.
 - **Never in the way:** pictures are fetched with `TextureGetDataAsync` and packed in tasks. A browser that has not drawn two pictures yet gets no third, so nothing piles up.
 - **Minimised:** Godot stops drawing when no window can be seen. `FarmSources` then calls `RenderingServer.ForceDraw` at the source's frame rate, but only while a source is in use. On Windows it also switches off power throttling for the process.
@@ -330,7 +338,11 @@ While a show is on stage, `FlockView` fades every other view. Faded birds use a 
 
 ### Bottom overlay
 
-A preset with `overlay` and `autoFit`. `CameraRig` works out an orthographic view 7 degrees from level with the front fence at the bottom edge, from the picture's shape and `overlay.size`. `GameSettings.SeeThrough` is true for this view and for the general transparency switch. `FarmSimulation.WalkArea` keeps ostriches in the strip. `CameraCues` pause, and worlds change without a curtain, because a curtain would cover the game.
+`OverlayFarm` is a world of its own: fence, shadow ground, a copy of the farm's sun, an orthographic camera 7 degrees from level, and its own `FlockView` and `BubbleLayer` with the sizes from `overlay` in the settings. The farm has no special cases for it.
+
+`StripFlock` (core) moves the ostriches. It is a second `FarmSimulation` with `mirror: true`, so nothing is counted or saved, on an open field (`StripField`) and with an event bus of its own. Five times a second it follows the farm: who is there, who is asleep, who was told to do something, who has the fence. Everything else an ostrich decides here by itself. The profile is the same object, so looks and cosmetics change in both.
+
+The field is `28 m / size` wide, so sizes stay natural and only the camera steps back. That keeps speed, distance and fence in proportion without any scaling. One can jump on the fence every 2.5 m, at the nearest free place. Names stand on the head instead of across it, because at small sizes they are larger than the ostrich.
 
 ### Twirl
 

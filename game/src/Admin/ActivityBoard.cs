@@ -17,7 +17,7 @@ public sealed partial class ActivityBoard : VBoxContainer
 {
     private const int Keep = 600, MaxColumns = 6;
     public static readonly (ActivityKind Kind, string Name)[] Kinds = [(ActivityKind.Chat, "Chat messages"), (ActivityKind.Subs, "Subs, resubs and gifts"), (ActivityKind.Events, "Follows, bits and other events"), (ActivityKind.Points, "Channel points"), (ActivityKind.Raids, "Raids"), (ActivityKind.Bans, "Bans and abductions"), (ActivityKind.Arrivals, "Arrivals"), (ActivityKind.Departures, "Departures"), (ActivityKind.Behavior, "What ostriches do"), (ActivityKind.Worlds, "Worlds"), (ActivityKind.Problems, "Problems")];
-    private sealed record Entry(string Time, ActivityKind Kind, string Who, string Text, Color? Color);
+    private sealed record Entry(string Time, ActivityKind Kind, string Who, string Text, int Tone);
     private sealed class Column { public required ActivityColumn Config; public required RichTextLabel Feed; public required Button Filter; public required Control Root; public int Shown; }
 
     private readonly List<Entry> _all = new(); private int _dropped; private readonly List<Column> _columns = new(); private readonly HBoxContainer _row = new() { SizeFlagsVertical = SizeFlags.ExpandFill }; private Services _s = null!; private string _find = ""; private Button _add = null!; private double _tick; private bool _dirty;
@@ -25,10 +25,10 @@ public sealed partial class ActivityBoard : VBoxContainer
     public void Setup(Services s)
     {
         _s = s; AddThemeConstantOverride("separation", 6); var top = new HBoxContainer(); AddChild(top); var title = Ui.Heading("Activity", 18); title.SizeFlagsHorizontal = SizeFlags.ExpandFill; top.AddChild(title);
-        var find = new LineEdit { PlaceholderText = "Filter by name or word", CustomMinimumSize = new Vector2(190, 0), ClearButtonEnabled = true, RightIcon = Icons.Get("search", 15) }; top.AddChild(find); find.TextChanged += t => { _find = t.Trim(); foreach (var c in _columns) Reset(c); };
+        var find = new LineEdit { PlaceholderText = "Filter by name or word", CustomMinimumSize = new Vector2(190, 0), ClearButtonEnabled = true }; Ui.Paint(() => find.RightIcon = Icons.Get("search", 15, Ui.Dim)); top.AddChild(find); find.TextChanged += t => { _find = t.Trim(); foreach (var c in _columns) Reset(c); };
         _add = Ui.Button("Add column", () => s.Settings.Change(x => x.Activity.Columns.Add(new ActivityColumn { Name = "New column" })), null, "plus"); top.AddChild(_add); var slide = new ScrollContainer { VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill }; AddChild(slide); slide.AddChild(_row); _row.SizeFlagsHorizontal = SizeFlags.ExpandFill; _row.AddThemeConstantOverride("separation", 8);
         s.Settings.Changed += Sync; Sync();
-        var good = Ui.Good; var gold = new Color("#ffd166"); var bad = Ui.Bad; var dim = Ui.Dim; var b = s.Bus;
+        _made = [Ui.Text, Ui.Dim, Ui.Good, Ui.Bad]; var good = Ui.Good; var gold = new Color("#ffd166"); var bad = Ui.Bad; var dim = Ui.Dim; var b = s.Bus;
         b.Subscribe<ViewerChatted>(e => Log(ActivityKind.Chat, e.Viewer.DisplayName, SpeechText.Clean(e.Text, 300, s.Settings.Current.Events.BlockedWords), Ui.Text));
         b.Subscribe<OstrichSpawned>(e => Log(ActivityKind.Arrivals, e.DisplayName, e.IsNew ? "arrived for the first time" : "is back", good)); b.Subscribe<SpawnDeferred>(e => Log(ActivityKind.Arrivals, e.DisplayName, $"is waiting to enter ({e.Reason})", dim));
         b.Subscribe<OstrichLeft>(e => Log(ActivityKind.Departures, e.DisplayName, $"is leaving ({e.Reason})", dim)); b.Subscribe<CelebrationOnStage>(e => Log(ActivityKind.Subs, e.DisplayName, e.Title + (e.Message == "" ? "" : $" \"{e.Message}\""), gold));
@@ -56,7 +56,7 @@ public sealed partial class ActivityBoard : VBoxContainer
     public bool Lists(ActivityKind kind, string who, string text) => _all.Any(e => e.Kind == kind && e.Who == who && e.Text.Contains(text));
     public void Log(ActivityKind kind, string who, string text, Color? color)
     {
-        _all.Add(new Entry(DateTime.Now.ToString("HH:mm"), kind, who, text, color)); if (_all.Count > Keep) { _all.RemoveAt(0); _dropped++; } _dirty = true;
+        _all.Add(new Entry(DateTime.Now.ToString("HH:mm"), kind, who, text, Tone(color))); if (_all.Count > Keep) { _all.RemoveAt(0); _dropped++; } _dirty = true;
     }
 
     /// <summary>Rebuilds only when columns were added or removed. Renaming one must not take the cursor away.</summary>
@@ -109,6 +109,10 @@ public sealed partial class ActivityBoard : VBoxContainer
     }
     private Control? _dragged;
 
+    // Which role a colour has, so that the list follows a change of theme. The colours from Setup are still those of the theme at that time.
+    private Color[] _made = []; private int Tone(Color? c) { if (c is not { } x) return 5; int i = Array.IndexOf(_made, x); return i >= 0 ? i : x == Ui.Text ? 0 : x == Ui.Dim ? 1 : x == Ui.Good ? 2 : x == Ui.Bad ? 3 : 4; }
+    /// <summary>Writes everything again in the colours of the theme.</summary>
+    public void Repaint() { foreach (var c in _columns) Reset(c); _dirty = true; }
     private static void Reset(Column c) { c.Feed.Clear(); c.Shown = 0; }
     private bool Fits(Entry e, ActivityColumn a) => (a.Kinds.Count == 0 || a.Kinds.Contains(e.Kind.ToString())) && (_find == "" || e.Who.Contains(_find, StringComparison.OrdinalIgnoreCase) || e.Text.Contains(_find, StringComparison.OrdinalIgnoreCase));
 
@@ -122,7 +126,7 @@ public sealed partial class ActivityBoard : VBoxContainer
             if (c.Feed.GetParagraphCount() > Keep * 2) Reset(c);
             for (int i = Math.Max(0, c.Shown - _dropped); i < _all.Count; i++)
             {
-                var e = _all[i]; if (!Fits(e, c.Config)) continue; var f = c.Feed; var col = e.Color ?? Ui.Accent;
+                var e = _all[i]; if (!Fits(e, c.Config)) continue; var f = c.Feed; var col = e.Tone switch { 0 => Ui.Text, 1 => Ui.Dim, 2 => Ui.Good, 3 => Ui.Bad, 4 => Ui.Skin.Fit(new Color("#ffd166")), _ => Ui.Accent };
                 // Names and messages are untrusted text: AddText shows them literally and never reads them as markup.
                 f.PushColor(new Color(Ui.Dim, .7f)); f.AddText(e.Time + "  "); f.Pop(); if (e.Who != "") { f.PushColor(e.Kind == ActivityKind.Chat ? Ui.Accent : col); f.PushFont(Ui.BoldFont); f.AddText(e.Who + (e.Kind == ActivityKind.Chat ? ": " : " ")); f.Pop(); f.Pop(); } f.PushColor(col); f.AddText(e.Text); f.Pop(); f.Newline();
             }

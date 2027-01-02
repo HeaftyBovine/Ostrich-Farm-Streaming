@@ -93,7 +93,7 @@ public sealed partial class Main : Node
         twitch.SignedIn += a => bus.Post(new AccountKnown(a.Login)); bus.Subscribe<AccountKnown>(e => { if (!settings.Current.Twitch.OwnListed.Equals(e.Login, StringComparison.OrdinalIgnoreCase)) settings.Change(s => s.Twitch.ListOwn(e.Login)); });
         Updates = new OstrichFarm.Core.App.UpdateCheck(OstrichFarm.Core.App.AppVersion.Parse(Release.Version) ?? throw new ConfigException("the version in project.godot cannot be read"), Release.Info.Repository, Path.Combine(OS.GetUserDataDir(), "updates"), () => !test && settings.Current.Updates.Check, () => settings.Current.Updates.Skip, m => GameLog.Info("Updates", m), null, int.TryParse(Args.Value("update-stand-in"), out int near) ? $"http://127.0.0.1:{near}" : null);
         // The welcome screen only draws when something on it changes.
-        _welcome = new WelcomeScreen(); AddChild(_welcome); _welcome.Setup(settings, twitch, live, Updates, OpenFarm); Rest(true); Diagnostics.Step("Welcome screen");
+        Ui.Use(settings.Current.Look.Theme, settings.Current.Look.Accent); _welcome = new WelcomeScreen(); AddChild(_welcome); _welcome.Setup(settings, twitch, live, Updates, OpenFarm); Rest(true); Diagnostics.Step("Welcome screen");
         GameLog.Info("Startup", $"Ostrich Farm {ProjectSettings.GetSetting("application/config/version")} on Godot {Engine.GetVersionInfo()["string"]}, {RenderingServer.GetVideoAdapterName()}");
         if (test) { var t = new SmokeTest(); AddChild(t); t.Setup(this, Args.Value("smoke-test")); }
     }
@@ -165,7 +165,7 @@ public sealed partial class Main : Node
         // Unfinished rewards are refunded while there is still somebody to answer.
         s.Actions.Reset(); s.Celebrations.Cancel(); s.Roof.Reset(); s.Lurk.Reset(); s.Abductions.Reset(); s.Chat.Clear(); s.Entries.Clear(); s.Social.Clear(); s.Simulation.Clear(); s.Alerts.Director.Clear();
         s.Diagnostics.Close(); s.Alerts.Shutdown(); s.Camera.SaveCurrent(); s.Settings.Save(); s.Database.SaveAsync(); s.Twitch.Stop(); _s = null; Unload(); _base!.Pages.Rest();
-        _welcome!.ProcessMode = ProcessModeEnum.Inherit; _welcome.Show(); _welcome.Done(why, false); Rest(true); _base.Live.Refresh();
+        _welcome!.ProcessMode = ProcessModeEnum.Inherit; _welcome.Show(); _welcome.Done(why, false); _welcome.Swing(); Rest(true); _base.Live.Refresh();
         // The memory of a whole world is worth an extra round.
         GC.Collect(); GC.WaitForPendingFinalizers();
     }

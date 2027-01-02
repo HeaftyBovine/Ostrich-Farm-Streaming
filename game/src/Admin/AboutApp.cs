@@ -91,7 +91,7 @@ public sealed partial class FeedbackForm : VBoxContainer
 /// <summary>The way to the developer.</summary>
 public sealed partial class FeedbackPage : Page
 {
-    public override string Title => "Feedback";
+    public override string Title => "Feedback"; public override string About => "Report a problem or suggest something";
     protected override void Build()
     {
         Section("Report or suggest"); Note("This goes to TooManyHooks, who makes Ostrich Farm. The app itself sends nothing."); Entry("Report a problem or suggest something", Add(new FeedbackForm(Details)));

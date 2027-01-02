@@ -28,6 +28,8 @@ public partial class OstrichFigure : Node3D
         _mesh = AssetLibrary.Find<MeshInstance3D>(root) ?? throw new InvalidOperationException("ostrich.glb contains no mesh"); _skeleton = AssetLibrary.Find<Skeleton3D>(root) ?? throw new InvalidOperationException("ostrich.glb contains no skeleton");
         _rig = new OstrichRig(_skeleton); _mesh.Layers = _seen; _mesh.ExtraCullMargin = 1.2f; SetLook(look);
     }
+    /// <summary>The same body for somebody else.</summary>
+    protected void Become(OstrichProfile who) { Profile = who; _appearance = null; _wardrobeVersion = -1; }
     /// <summary>Follows changes of colours and cosmetics.</summary>
     protected void Update() { if (!ReferenceEquals(_appearance, Profile.Appearance)) Refresh(); if (_wardrobeVersion != Profile.Wardrobe.Version) Dress(); }
 

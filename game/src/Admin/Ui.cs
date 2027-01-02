@@ -12,14 +12,20 @@ namespace OstrichFarm.Game.Admin;
 /// </summary>
 public static class Ui
 {
-    public static readonly Color Text = new("#e9ece8"), Dim = new("#a1aaa8"), Good = new("#7fd08a"), Bad = new("#f08474");
-    private static readonly Color Ink = new("#15191a");
+    /// <summary>The theme the streamer has chosen.</summary>
+    public static Skin Skin { get; private set; } = Skin.All[0];
+    public static Color Text { get; private set; } = new(Skin.Text); public static Color Dim { get; private set; } = new(Skin.Dim); public static Color Good { get; private set; } = new(Skin.Good); public static Color Bad { get; private set; } = new(Skin.Bad);
+    /// <summary>What can be read on the accent.</summary>
+    public static Color Ink => Skin.Contrast(Accent, Dark) >= Skin.Contrast(Accent, Colors.White) ? Dark : Colors.White;
+    private static readonly Color Dark = new("#15191a");
     private static readonly List<Action> Painters = new();
     public static Color Accent { get; private set; } = new("#f0b44c");
     public static FontVariation BodyFont { get; } = Font("body", 430, "body-ext"); public static FontVariation BoldFont { get; } = Font("body", 650, "body-ext"); public static FontVariation HeadFont { get; } = Font("heading", 700, "body-ext");
 
-    private static Color Shade(string basis, float tint) => new Color(basis).Lerp(Accent, tint);
-    public static Color Bg => Shade("#121616", .035f); public static Color Panel => Shade("#1a1f20", .05f); public static Color Raised => Shade("#272d2f", .08f); public static Color Hover => Shade("#343c3e", .12f); public static Color Line => Shade("#333a3c", .12f);
+    private static Color Shade(string basis, float tint) => new Color(basis).Lerp(Accent, tint * Skin.Tint);
+    public static Color Bg => Shade(Skin.Bg, .035f); public static Color Panel => Shade(Skin.Panel, .05f); public static Color Raised => Shade(Skin.Raised, .08f); public static Color Hover => Shade(Skin.Hover, .12f); public static Color Line => Shade(Skin.Line, .12f);
+    /// <summary>Groups of settings stand a little off the panel.</summary>
+    public static Color Group => Panel.Lerp(Raised, Skin.Id == "contrast" ? 0 : .42f);
 
     private static FontVariation Font(string file, int weight, string fallback)
     {
@@ -27,8 +33,23 @@ public static class Ui
         f.Fallbacks = [GD.Load<FontFile>($"res://assets/ui/{fallback}.woff2"), ThemeDB.FallbackFont]; return f;
     }
 
-    public static void SetAccent(Color c) { if (c == Accent && _painted) return; _painted = true; Accent = c; foreach (var p in Painters) p(); }
-    private static bool _painted;
+    private static bool _painted; private static Color _world = new("#f0b44c"); private static string _accent = Skin.FromWorld;
+    /// <summary>The colour of the world on screen, which the window takes on unless another accent was chosen.</summary>
+    public static void SetAccent(Color c) { _world = c; Repaint(); }
+    /// <summary>True when something has changed. The result of Recolor then has to be applied to everything that is already there.</summary>
+    public static bool Use(string theme, string accent) { var s = Skin.Of(theme); if (s == Skin && accent == _accent) return false; (Skin, _accent) = (s, accent); (Text, Dim, Good, Bad) = (new(s.Text), new(s.Dim), new(s.Good), new(s.Bad)); Repaint(true); return true; }
+    public static Color AccentOf(Skin s, string accent, Color world) => s.Fit(accent == Skin.FromWorld ? world : accent != Skin.FromTheme && Color.HtmlIsValid(accent) ? new Color(accent) : new Color(s.Accent));
+    private static void Repaint(bool all = false) { var c = AccentOf(Skin, _accent, _world); if (c == Accent && _painted && !all) return; _painted = true; Accent = c; foreach (var p in Painters) p(); }
+
+    /// <summary>Labels and pictures keep the colour they were made with. This exchanges the colours of the old theme for those of the new one.</summary>
+    public static Action<Node> Recolor()
+    {
+        var old = new[] { Text, Dim, Good, Bad, Accent }; return root =>
+        {
+            var now = new[] { Text, Dim, Good, Bad, Accent }; int At(Color c) { for (int i = 0; i < old.Length; i++) if (old[i].IsEqualApprox(c)) return i; return -1; }
+            void Go(Node n) { if (n is Control c) { if (c is Label && c.HasThemeColorOverride("font_color") && At(c.GetThemeColor("font_color")) is >= 0 and var k) c.AddThemeColorOverride("font_color", now[k]); if (c is TextureRect && At(c.Modulate) is >= 0 and var m) c.Modulate = now[m]; } foreach (var x in n.GetChildren()) Go(x); } Go(root);
+        };
+    }
     /// <summary>Remembers the shared styles made so far. The result forgets the later ones, so a closed window can be freed.</summary>
     public static Action Scope() { int n = Painters.Count; return () => Painters.RemoveRange(n, Painters.Count - n); }
     /// <summary>Runs now and again whenever the accent changes.</summary>
@@ -44,7 +65,7 @@ public static class Ui
     public static Theme CreateTheme()
     {
         var t = new Theme { DefaultFontSize = 15, DefaultFont = BodyFont }; var none = Colors.Transparent;
-        t.SetColor("font_color", "Label", Text);
+        Paint(() => t.SetColor("font_color", "Label", Text));
         t.SetTypeVariation("AccentLabel", "Label"); Paint(() => t.SetColor("font_color", "AccentLabel", Accent));
         StyleBoxFlat Focus(int r) { var f = Box(() => none, r, 12, 6, () => Accent, 2); f.DrawCenter = false; return f; }
         void Buttons(string cls, string? from, Func<Color> normal, Func<Color> hover, Func<Color> pressed, Func<Color> font, int radius = 6, int padX = 12, int padY = 6)
@@ -52,37 +73,38 @@ public static class Ui
             if (from != null) t.SetTypeVariation(cls, from);
             t.SetStylebox("normal", cls, Box(normal, radius, padX, padY)); t.SetStylebox("hover", cls, Box(hover, radius, padX, padY)); t.SetStylebox("pressed", cls, Box(pressed, radius, padX, padY)); t.SetStylebox("hover_pressed", cls, Box(pressed, radius, padX, padY)); t.SetStylebox("disabled", cls, Box(() => new Color(normal(), normal().A * .45f), radius, padX, padY)); t.SetStylebox("focus", cls, Focus(radius));
             Paint(() => { foreach (var k in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color" }) t.SetColor(k, cls, font()); });
-            t.SetColor("font_disabled_color", cls, new Color(Dim, .55f)); t.SetConstant("h_separation", cls, 9);
+            Paint(() => t.SetColor("font_disabled_color", cls, new Color(Dim, .55f))); t.SetConstant("h_separation", cls, 9);
         }
         Buttons("Button", null, () => Raised, () => Hover, () => Line, () => Text); Buttons("OptionButton", null, () => Raised, () => Hover, () => Line, () => Text, 6, 10, 5);
         Buttons("PrimaryButton", "Button", () => Accent, () => Accent.Lightened(.15f), () => Accent.Darkened(.1f), () => Ink); t.SetFont("font", "PrimaryButton", BoldFont);
         Buttons("SmallPrimary", "Button", () => Accent, () => Accent.Lightened(.15f), () => Accent.Darkened(.1f), () => Ink, 5, 9, 3); t.SetFont("font", "SmallPrimary", BoldFont); Buttons("Small", "Button", () => Raised, () => Hover, () => Line, () => Text, 5, 9, 3); foreach (var c in new[] { "SmallPrimary", "Small" }) { t.SetFontSize("font_size", c, 13); t.SetConstant("h_separation", c, 6); }
         Buttons("FlatButton", "Button", () => none, () => Raised, () => Raised, () => Text); Buttons("HeadingButton", "Button", () => none, () => none, () => none, () => Text, 4, 0, 4); t.SetFont("font", "HeadingButton", BoldFont); t.SetFontSize("font_size", "HeadingButton", 16);
         Buttons("NavButton", "Button", () => none, () => Raised, () => Raised, () => Text, 6, 10, 6); t.SetConstant("h_separation", "NavButton", 11);
-        t.SetTypeVariation("NavButtonOn", "NavButton"); foreach (var k in new[] { "normal", "hover", "pressed" }) t.SetStylebox(k, "NavButtonOn", Box(() => new Color(Accent, .17f), 6, 10, 6)); Paint(() => { foreach (var k in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color" }) t.SetColor(k, "NavButtonOn", Accent); }); t.SetFont("font", "NavButtonOn", BoldFont);
+        t.SetTypeVariation("NavButtonOn", "NavButton"); foreach (var k in new[] { "normal", "hover", "pressed" }) { var on = Box(() => new Color(Accent, Skin.Light ? .13f : .16f), 6, 10, 6, () => Accent, 0); on.BorderWidthLeft = 3; t.SetStylebox(k, "NavButtonOn", on); } Paint(() => { foreach (var k in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color" }) t.SetColor(k, "NavButtonOn", Accent); }); t.SetFont("font", "NavButtonOn", BoldFont);
         Buttons("TabOn", "Button", () => Accent, () => Accent, () => Accent, () => Ink, 5, 8, 4); t.SetFont("font", "TabOn", BoldFont); Buttons("TabOff", "Button", () => none, () => Hover, () => Hover, () => Text, 5, 8, 4);
         Buttons("Chip", "Button", () => Raised, () => Hover, () => Accent, () => Text, 14, 13, 4);
 
         t.SetStylebox("normal", "LineEdit", Box(() => Bg, 6, 10, 6, () => Line)); t.SetStylebox("focus", "LineEdit", Box(() => none, 6, 10, 6, () => Accent, 2)); t.SetStylebox("read_only", "LineEdit", Box(() => Panel, 6, 10, 6));
-        t.SetColor("font_placeholder_color", "LineEdit", new Color(Dim, .8f)); t.SetColor("font_color", "LineEdit", Text); t.SetColor("font_uneditable_color", "LineEdit", Text); Paint(() => { t.SetColor("caret_color", "LineEdit", Accent); t.SetColor("selection_color", "LineEdit", new Color(Accent, .35f)); });
-        foreach (var (k, v) in new[] { ("normal", "normal"), ("focus", "focus"), ("read_only", "read_only") }) t.SetStylebox(k, "TextEdit", t.GetStylebox(v, "LineEdit")); t.SetColor("font_color", "TextEdit", Text); t.SetColor("font_placeholder_color", "TextEdit", new Color(Dim, .8f));
-        t.SetStylebox("panel", "PanelContainer", Box(() => Panel, 0, 14, 14)); t.SetTypeVariation("Well", "PanelContainer"); t.SetStylebox("panel", "Well", Box(() => Bg, 7, 4, 4));
-        t.SetStylebox("panel", "PopupMenu", Box(() => Raised, 7, 8, 8, () => Hover)); t.SetStylebox("hover", "PopupMenu", Box(() => new Color(Accent, .22f), 5)); t.SetConstant("v_separation", "PopupMenu", 7); t.SetColor("font_color", "PopupMenu", Text); t.SetColor("font_hover_color", "PopupMenu", Text);
-        t.SetStylebox("panel", "TooltipPanel", Box(() => Hover, 6, 10, 7)); t.SetColor("font_color", "TooltipLabel", Text);
-        t.SetStylebox("panel", "ItemList", Box(() => Bg, 7, 6, 6)); foreach (var k in new[] { "selected", "selected_focus", "hovered_selected", "hovered_selected_focus" }) t.SetStylebox(k, "ItemList", Box(() => new Color(Accent, .22f), 5)); t.SetStylebox("hovered", "ItemList", Box(() => Raised, 5)); t.SetStylebox("focus", "ItemList", Focus(7)); t.SetColor("font_color", "ItemList", Text); t.SetColor("font_selected_color", "ItemList", Text); t.SetColor("font_hovered_color", "ItemList", Text); t.SetConstant("v_separation", "ItemList", 7);
-        t.SetStylebox("normal", "RichTextLabel", Box(() => Bg, 7, 12, 9)); t.SetColor("default_color", "RichTextLabel", Text); t.SetFont("normal_font", "RichTextLabel", BodyFont);
+        Paint(() => t.SetColor("font_placeholder_color", "LineEdit", new Color(Dim, .8f))); Paint(() => t.SetColor("font_color", "LineEdit", Text)); Paint(() => t.SetColor("font_uneditable_color", "LineEdit", Text)); Paint(() => { t.SetColor("caret_color", "LineEdit", Accent); t.SetColor("selection_color", "LineEdit", new Color(Accent, .35f)); });
+        foreach (var (k, v) in new[] { ("normal", "normal"), ("focus", "focus"), ("read_only", "read_only") }) t.SetStylebox(k, "TextEdit", t.GetStylebox(v, "LineEdit")); Paint(() => t.SetColor("font_color", "TextEdit", Text)); Paint(() => t.SetColor("font_placeholder_color", "TextEdit", new Color(Dim, .8f)));
+        t.SetStylebox("panel", "PanelContainer", Box(() => Panel, 0, 14, 14)); t.SetTypeVariation("Group", "PanelContainer"); t.SetStylebox("panel", "Group", Box(() => Group, 9, 13, 7, () => Skin.Id == "contrast" ? Line : Group)); t.SetTypeVariation("Stat", "PanelContainer"); t.SetStylebox("panel", "Stat", Box(() => Group, 13, 10, 3)); t.SetTypeVariation("Well", "PanelContainer"); t.SetStylebox("panel", "Well", Box(() => Bg, 7, 4, 4));
+        t.SetStylebox("panel", "PopupMenu", Box(() => Raised, 7, 8, 8, () => Hover)); t.SetStylebox("hover", "PopupMenu", Box(() => new Color(Accent, .22f), 5)); t.SetConstant("v_separation", "PopupMenu", 7); Paint(() => t.SetColor("font_color", "PopupMenu", Text)); Paint(() => t.SetColor("font_hover_color", "PopupMenu", Text));
+        t.SetStylebox("panel", "TooltipPanel", Box(() => Hover, 6, 10, 7)); Paint(() => t.SetColor("font_color", "TooltipLabel", Text));
+        t.SetStylebox("panel", "ItemList", Box(() => Bg, 7, 6, 6)); foreach (var k in new[] { "selected", "selected_focus", "hovered_selected", "hovered_selected_focus" }) t.SetStylebox(k, "ItemList", Box(() => new Color(Accent, .22f), 5)); t.SetStylebox("hovered", "ItemList", Box(() => Raised, 5)); t.SetStylebox("focus", "ItemList", Focus(7)); Paint(() => t.SetColor("font_color", "ItemList", Text)); Paint(() => t.SetColor("font_selected_color", "ItemList", Text)); Paint(() => t.SetColor("font_hovered_color", "ItemList", Text)); t.SetConstant("v_separation", "ItemList", 7);
+        t.SetStylebox("normal", "RichTextLabel", Box(() => Bg, 7, 12, 9)); Paint(() => t.SetColor("default_color", "RichTextLabel", Text)); t.SetFont("normal_font", "RichTextLabel", BodyFont);
         t.SetStylebox("slider", "HSlider", Box(() => Line, 3, 0, 3)); t.SetStylebox("grabber_area", "HSlider", Box(() => Accent, 3, 0, 3)); t.SetStylebox("grabber_area_highlight", "HSlider", Box(() => Accent, 3, 0, 3));
-        foreach (var k in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" }) t.SetStylebox(k, "CheckBox", new StyleBoxEmpty { ContentMarginLeft = 2, ContentMarginRight = 4, ContentMarginTop = 3, ContentMarginBottom = 3 }); t.SetStylebox("focus", "CheckBox", Focus(6)); t.SetConstant("h_separation", "CheckBox", 9); foreach (var k in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color" }) t.SetColor(k, "CheckBox", Text);
+        foreach (var k in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" }) t.SetStylebox(k, "CheckBox", new StyleBoxEmpty { ContentMarginLeft = 2, ContentMarginRight = 4, ContentMarginTop = 3, ContentMarginBottom = 3 }); t.SetStylebox("focus", "CheckBox", Focus(6)); t.SetConstant("h_separation", "CheckBox", 9); foreach (var k in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color" }) { Paint(() => t.SetColor(k, "CheckBox", Text)); Paint(() => t.SetColor(k, "CheckButton", Text)); }
         Paint(() => { string line = "#" + Dim.ToHtml(false), fill = "#" + Accent.ToHtml(false); t.SetIcon("radio_unchecked", "CheckBox", Icons.Svg($"<circle cx='9' cy='9' r='7' fill='none' stroke='{line}' stroke-width='2'/>", 18, 18)); t.SetIcon("radio_checked", "CheckBox", Icons.Svg($"<circle cx='9' cy='9' r='7' fill='none' stroke='{fill}' stroke-width='2'/><circle cx='9' cy='9' r='3.6' fill='{fill}'/>", 18, 18)); });
         t.SetStylebox("focus", "CheckButton", Focus(6)); foreach (var k in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" }) t.SetStylebox(k, "CheckButton", new StyleBoxEmpty { ContentMarginLeft = 4, ContentMarginRight = 4, ContentMarginTop = 3, ContentMarginBottom = 3 });
-        foreach (var (k, a) in new[] { ("scroll", 0f), ("scroll_focus", 0f), ("grabber", .10f), ("grabber_highlight", .25f), ("grabber_pressed", .35f) }) t.SetStylebox(k, "VScrollBar", Box(() => a == 0 ? none : new Color(1, 1, 1, a), 4, 4, 4));
+        foreach (var (k, a) in new[] { ("scroll", 0f), ("scroll_focus", 0f), ("grabber", .10f), ("grabber_highlight", .25f), ("grabber_pressed", .35f) }) t.SetStylebox(k, "VScrollBar", Box(() => a == 0 ? none : new Color(Text, a + (Skin.Light ? .12f : .04f)), 4, 4, 4));
         Paint(() =>
         {
-            string on = Accent.ToHtml(false), off = Hover.ToHtml(false); Texture2D Switch(bool v) => Icons.Svg($"<rect x='0' y='0' width='40' height='22' rx='11' fill='#{(v ? on : off)}'/><circle cx='{(v ? 29 : 11)}' cy='11' r='8' fill='{(v ? "#15191a" : "#c5ccca")}'/>", 40, 22);
+            string on = Accent.ToHtml(false), off = Hover.ToHtml(false); Texture2D Switch(bool v) => Icons.Svg($"<rect x='0' y='0' width='40' height='22' rx='11' fill='#{(v ? on : off)}'/><circle cx='{(v ? 29 : 11)}' cy='11' r='8' fill='{(v ? "#" + Ink.ToHtml(false) : Skin.Light ? "#ffffff" : "#" + Text.ToHtml(false))}'/>", 40, 22);
             t.SetIcon("checked", "CheckButton", Switch(true)); t.SetIcon("unchecked", "CheckButton", Switch(false));
-            var knob = Icons.Svg($"<circle cx='9' cy='9' r='8' fill='#{Panel.ToHtml(false)}'/><circle cx='9' cy='9' r='6.500' fill='#{on}'/>", 18, 18); t.SetIcon("grabber", "HSlider", knob); t.SetIcon("grabber_highlight", "HSlider", Icons.Svg("<circle cx='9' cy='9' r='8' fill='#ffffff'/>", 18, 18)); t.SetIcon("grabber_disabled", "HSlider", knob);
+            var knob = Icons.Svg($"<circle cx='9' cy='9' r='8' fill='#{Panel.ToHtml(false)}'/><circle cx='9' cy='9' r='6.500' fill='#{on}'/>", 18, 18); t.SetIcon("grabber", "HSlider", knob); t.SetIcon("grabber_highlight", "HSlider", Icons.Svg($"<circle cx='9' cy='9' r='8' fill='#{Text.ToHtml(false)}'/>", 18, 18)); t.SetIcon("grabber_disabled", "HSlider", knob);
         });
-        t.SetIcon("arrow", "OptionButton", Icons.Get("down", 14)); t.SetConstant("arrow_margin", "OptionButton", 9);
+        Paint(() => t.SetIcon("arrow", "OptionButton", Icons.Get("down", 14, Text))); t.SetConstant("arrow_margin", "OptionButton", 9);
+        Paint(() => { t.SetColor("clear_button_color", "LineEdit", Dim); t.SetColor("clear_button_color_pressed", "LineEdit", Accent); foreach (var d in new[] { "up", "down" }) { t.SetColor($"{d}_icon_modulate", "SpinBox", Text); t.SetColor($"{d}_hover_icon_modulate", "SpinBox", Accent); t.SetColor($"{d}_pressed_icon_modulate", "SpinBox", Accent); t.SetColor($"{d}_disabled_icon_modulate", "SpinBox", new Color(Dim, .5f)); } });
         t.SetConstant("separation", "VBoxContainer", 8); t.SetConstant("separation", "HBoxContainer", 8);
         return t;
     }
@@ -135,6 +157,8 @@ public abstract partial class Page : ScrollContainer
     protected Services S { get; private set; } = null!;
     protected Main App { get; private set; } = null!; protected AdminPanel Panel { get; private set; } = null!;
     public abstract string Title { get; }
+    /// <summary>One line under the title that says what the page is for.</summary>
+    public virtual string About => "";
     /// <summary>In the menu, where long titles do not fit.</summary>
     public virtual string Short => Title;
     /// <summary>Left out of the menu and the search.</summary>
@@ -180,12 +204,12 @@ public abstract partial class Page : ScrollContainer
     /// <summary>Starts a group of settings that can be folded away.</summary>
     protected void Section(string title, bool open = true)
     {
-        var box = new VBoxContainer(); if (_host.GetChildCount() > 0) { var line = new ColorRect { CustomMinimumSize = new Vector2(0, 1) }; Ui.Paint(() => line.Color = Ui.Line); box.AddChild(line); }
+        var group = new PanelContainer { ThemeTypeVariation = "Group" }; var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 4); group.AddChild(box);
         var body = new VBoxContainer { Visible = open }; Button head = null!;
         void Set(bool v) { body.Visible = v; head.Icon = Icons.Get(v ? "down" : "right", 15); }
         head = Ui.Button(title, () => Set(!body.Visible), null, open ? "down" : "right", "HeadingButton"); head.Alignment = HorizontalAlignment.Left; head.IconAlignment = HorizontalAlignment.Right; Set(open);
-        if (Order == null) box.AddChild(head); else { var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 4); box.AddChild(row); var grip = Grip(title, box); row.AddChild(grip); head.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(head); _movable.Add((title, box, grip)); }
-        box.AddChild(body); body.AddChild(new Control { CustomMinimumSize = new Vector2(0, 1) }); box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) }); _host.AddChild(box); _target = body; _section = title;
+        if (Order == null) box.AddChild(head); else { var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 4); box.AddChild(row); var grip = Grip(title, group); row.AddChild(grip); head.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(head); _movable.Add((title, group, grip)); }
+        box.AddChild(body); body.AddChild(new Control { CustomMinimumSize = new Vector2(0, 2) }); _host.AddChild(group); _target = body; _section = title;
         var part = _openPart; _reveal = () => { part(); Set(true); };
     }
 

@@ -299,6 +299,15 @@ public sealed partial class FarmScene : Node3D
         Light.Apply(p.ShadowQuality, transparent, all.Graphics);
     }
 
+    /// <summary>For making the pictures of the Welcome page: only one layer of the scene is left. Meant for a farm that is thrown away afterwards.</summary>
+    public void Dismantle(string part, Color behind)
+    {
+        Light.Backdrop(behind); bool Near(Vector3 p) => p.Z > 9.35f; foreach (var x in GetChildren().OfType<Node3D>()) if (x is not DayLight) x.Visible = part == "land" && x.Visible && x != _water && x != _weather; foreach (var c in _clouds) c.Visible = false; _rotor.Visible = false;
+        if (part == "cloud") { _clouds[0].Visible = true; _clouds[0].Position = new Vector3(0, 30, -60); _clouds[0].Scale = Vector3.One * 3.2f; }
+        if (part != "front") return; foreach (var (id, m) in Objects) m.Visible = id.StartsWith("fence.front");
+        foreach (var g in _scatter.Select(s => s.Node).Append(_grass)) { g.Visible = true; var mm = g.Multimesh; for (int i = 0; i < mm.InstanceCount; i++) { var t = mm.GetInstanceTransform(i); if (!Near(t.Origin)) mm.SetInstanceTransform(i, t.Scaled(Vector3.One * 0.0001f)); } }
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
@@ -365,6 +374,9 @@ public sealed partial class DayLight : Node3D
         for (int i = 0; i < 1500; i++) { int x = rng.Int(2046), y = rng.Int(500); float b = 0.35f + 0.65f * rng.Unit(); var c = new Color(b, b, Math.Min(1, b * 1.1f)); img.SetPixel(x, y, c); if (rng.Unit() < 0.25f) { img.SetPixel(x + 1, y, c); img.SetPixel(x, y + 1, c); img.SetPixel(x + 1, y + 1, c); } }
         return ImageTexture.CreateFromImage(img);
     }
+
+    /// <summary>A plain colour instead of the sky.</summary>
+    public void Backdrop(Color c) { _env.BackgroundMode = Godot.Environment.BGMode.Color; _env.BackgroundColor = c; _env.BackgroundEnergyMultiplier = 1; }
 
     public void SetHour(float hour)
     {

@@ -11,7 +11,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>Everything outside Ostrich Farm: the Twitch account it listens to, and the ways into OBS.</summary>
 public sealed partial class StreamPage : Page
 {
-    public override string Title => "Twitch and OBS"; private const string Console = "https://dev.twitch.tv/console/apps/create";
+    public override string Title => "Twitch and OBS"; public override string About => "Your channel, and how the farm gets on stream"; private const string Console = "https://dev.twitch.tv/console/apps/create";
     public const int TwitchPart = 0, SourcesPart = 1, BroadcastPart = 2, OverlayPart = 3;
     private TwitchSettings T => S.Settings.Current.Twitch;
     protected override void Build() => Parts(_ => true, ("Twitch", Twitch), ("Browser sources", Sources), ("Broadcast", BroadcastWindow), ("Overlays", OverlayWindow));

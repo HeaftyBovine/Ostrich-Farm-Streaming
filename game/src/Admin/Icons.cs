@@ -25,6 +25,8 @@ public static class Icons
     };
     private static readonly Dictionary<(string, int), Texture2D> Cache = new();
 
+    /// <summary>For places where the theme cannot colour an icon.</summary>
+    public static Texture2D Get(string name, int size, Color c) => Svg($"<path d='{Shapes[name]}' fill='none' stroke='#{c.ToHtml(false)}' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/>", 24, 24, size / 24f);
     public static Texture2D Get(string name, int size = 18) => Cache.TryGetValue((name, size), out var t) ? t
         : Cache[(name, size)] = Svg($"<path d='{Shapes[name]}' fill='none' stroke='#fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/>", 24, 24, size / 24f);
 

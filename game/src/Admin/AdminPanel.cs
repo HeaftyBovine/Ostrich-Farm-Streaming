@@ -14,7 +14,7 @@ public sealed partial class AdminPanel : Control
     private readonly List<(Page Page, Button Tab)> _pages = new();
     private Services _s = null!;
     private Label _birds = null!, _fps = null!, _worldName = null!, _worldWhy = null!, _stageText = null!;
-    private Label _pageTitle = null!;
+    private Label _pageTitle = null!, _pageAbout = null!; private ActivityBoard _board = null!;
     private TextureRect _worldPicture = null!;
     private Label _drive = null!, _twitch = null!; private TextureRect _twitchIcon = null!;
     private Button _broadcast = null!, _events = null!, _eye = null!;
@@ -29,25 +29,25 @@ public sealed partial class AdminPanel : Control
 
     public void Setup(Services s, Main app)
     {
-        _s = s; Name = "ControlWindow"; Ui.SetAccent(new Color(s.Worlds.Current.Accent)); _theme = Ui.CreateTheme();
+        _s = s; Name = "ControlWindow"; _accent = s.Settings.Current.Look.Accent; Ui.SetAccent(new Color(s.Worlds.Current.Accent)); _theme = Ui.CreateTheme();
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var bg = new ColorRect(); Ui.Paint(() => bg.Color = Ui.Bg); bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); AddChild(bg);
         var root = new HBoxContainer(); root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); root.AddThemeConstantOverride("separation", 0); AddChild(root); var set = s.Settings;
 
         _side = new PanelContainer(); root.AddChild(_side); var sideCol = new VBoxContainer(); sideCol.AddThemeConstantOverride("separation", 10); _side.AddChild(sideCol); var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill }; sideCol.AddChild(scroll);
         var nav = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; nav.AddThemeConstantOverride("separation", 1); scroll.AddChild(nav); BuildWorldCard(nav);
-        var find = new LineEdit { PlaceholderText = "Find a setting", ClearButtonEnabled = true, RightIcon = Icons.Get("search", 15) }; sideCol.AddChild(Finder = new FindOstrich(s, this)); sideCol.AddChild(find);
+        var find = new LineEdit { PlaceholderText = "Find a setting", ClearButtonEnabled = true }; Ui.Paint(() => find.RightIcon = Icons.Get("search", 15, Ui.Dim)); sideCol.AddChild(Finder = new FindOstrich(s, this)); sideCol.AddChild(find);
         root.AddChild(new Splitter(true, true, () => _side.Size.X, v => set.Change(x => x.Layout.Navigation = Math.Clamp(v, NavMin, NavMax)), () => set.Change(x => x.Layout.Navigation = 0)));
 
         // Each column scrolls for itself. Otherwise the tallest one would push the lower end of all three out of a small window.
         _middle = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill }; root.AddChild(_middle); var centre = Margin(7, 14); centre.SizeFlagsHorizontal = SizeFlags.ExpandFill; centre.SizeFlagsVertical = SizeFlags.ExpandFill; _middle.AddChild(centre); _middle.Resized += Later; _centre = new VBoxContainer(); _centre.AddThemeConstantOverride("separation", 6); centre.AddChild(_centre); var above = new VBoxContainer(); above.AddThemeConstantOverride("separation", 10); _centre.AddChild(above); _above = above;
         BuildTop(above); BuildPreview(above); BuildCameraBar(above); BuildStageBar(above);
         _centre.AddChild(_split = new Splitter(false, true, () => _holder.Size.Y, v => set.Change(x => x.Layout.Preview = Math.Clamp(v, PreviewMin, MostPreview)), () => set.Change(x => x.Layout.Preview = 0)));
-        var board = new ActivityBoard { SizeFlagsVertical = SizeFlags.ExpandFill }; _centre.AddChild(board); board.Setup(s);
+        var board = _board = new ActivityBoard { SizeFlagsVertical = SizeFlags.ExpandFill }; _centre.AddChild(board); board.Setup(s);
 
         root.AddChild(new Splitter(true, false, () => _right.Size.X, v => set.Change(x => x.Layout.Settings = Math.Clamp(v, SettingsMin, MostSettings)), () => set.Change(x => x.Layout.Settings = 0)));
         _right = new PanelContainer(); root.AddChild(_right);
-        var rcol = new VBoxContainer(); rcol.AddThemeConstantOverride("separation", 12); _right.AddChild(rcol); _pageTitle = Ui.Heading("", 25); _pageTitle.ClipText = true; rcol.AddChild(_pageTitle);
+        var rcol = new VBoxContainer(); rcol.AddThemeConstantOverride("separation", 11); _right.AddChild(rcol); var over = new VBoxContainer(); over.AddThemeConstantOverride("separation", 0); rcol.AddChild(over); _pageTitle = Ui.Heading("", 25); _pageTitle.ClipText = true; over.AddChild(_pageTitle); _pageAbout = Ui.Label("", Ui.Dim, 14); _pageAbout.ClipText = true; over.AddChild(_pageAbout);
         var hits = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill, Visible = false }; rcol.AddChild(hits); var results = new VBoxContainer { Visible = false, SizeFlagsHorizontal = SizeFlags.ExpandFill }; results.AddThemeConstantOverride("separation", 2); hits.AddChild(results); results.VisibilityChanged += () => hits.Visible = results.Visible; find.TextChanged += t => Search(t, results, find); find.TextSubmitted += _ => { if (results.GetChildCount() > 0 && results.GetChild(0) is Button b) b.EmitSignal(BaseButton.SignalName.Pressed); };
         foreach (var (group, pages) in new (string, (string, Page)[])[] {
             ("Farm", [("home", new DashboardPage()), ("bird", new OstrichesPage()), ("globe", new ScenePage()), ("camera", new CameraPage()), ("car", new VehiclePage())]),
@@ -68,7 +68,7 @@ public sealed partial class AdminPanel : Control
         // A click on an ostrich helps the page that is open, if it can use one. Only otherwise it leads to Ostriches.
         s.Flock.SelectionChanged += () => { if (s.Flock.SelectedId is { } id && _current != Ostriches && !_current.Takes(id, s.Simulation.Get(id)?.Profile.DisplayName ?? "")) Open(Ostriches); };
         s.Yard.SelectionChanged += () => { if (s.Yard.Selected) OpenPage("Vehicle"); }; s.Signs.SelectionChanged += () => { if (s.Signs.SelectedId != null) (OpenPage("Worlds")).OpenPart(ScenePage.SignsPart); };
-        s.Bus.Subscribe<WorldChanged>(_ => ShowWorld());
+        s.Bus.Subscribe<WorldChanged>(_ => ShowWorld()); set.Changed += () => { var l = set.Current.Look; if (l.Theme != Ui.Skin.Id || l.Accent != _accent) Restyle(() => Ui.Use(l.Theme, _accent = l.Accent)); };
     }
 
     /// <summary>For the acceptance test: everything that lies outside the window or its panel and that no scrolling can reach.</summary>
@@ -129,23 +129,30 @@ public sealed partial class AdminPanel : Control
         _worldName = Ui.Label("", null, 16); _worldName.ThemeTypeVariation = "AccentLabel"; _worldName.AddThemeFontOverride("font", Ui.BoldFont); nav.AddChild(_worldName); _worldWhy = Ui.Label("", Ui.Dim, 13); _worldWhy.ClipText = true; nav.AddChild(_worldWhy); nav.AddChild(new UpdateBar(Main.Instance!.Updates, _s.Settings, false));
     }
 
+    private string _accent = "";
+    /// <summary>Changes the colours of everything, here and in the windows that share the theme.</summary>
+    private void Restyle(Action change)
+    {
+        // Every change of a theme in use restyles the whole window, so it is taken off while the colours change.
+        // That goes for every window that shares it, such as the overlay editor, even while it is hidden.
+        if (Theme == null) { change(); return; } var before = Ui.Accent; var skin = Ui.Skin; var recolor = Ui.Recolor();
+        var others = FindChildren("*", "Window", true, false).OfType<Window>().Where(x => x.Theme == _theme).ToList(); var sheets = FindChildren("*", "Control", true, false).OfType<Control>().Where(x => x.Theme == _theme).ToList(); foreach (var x in others) x.Theme = null; foreach (var x in sheets) x.Theme = null;
+        GetWindow().Theme = null; Theme = null; change(); if (Ui.Accent != before || Ui.Skin != skin) { recolor(this); foreach (var (p, _) in _pages) { if (p.GetParent() == null) recolor(p); if (p.Header is { } h && h.GetParent() == null) recolor(h); } _board.Repaint(); }
+        ApplyTheme(); foreach (var x in others) x.Theme = _theme; foreach (var x in sheets) x.Theme = _theme; _current.Refresh(); foreach (var f in _folds) f();
+    }
+
     private void ShowWorld()
     {
         var w = _s.Worlds.Current;
-        // Every change of a theme in use restyles the whole window, so it is taken off while the colours change.
-        // That goes for every window that shares it, such as the overlay editor, even while it is hidden.
-        if (Theme != null)
-        {
-            var others = FindChildren("*", "Window", true, false).OfType<Window>().Where(x => x.Theme == _theme).ToList(); var sheets = FindChildren("*", "Control", true, false).OfType<Control>().Where(x => x.Theme == _theme).ToList(); foreach (var x in others) x.Theme = null; foreach (var x in sheets) x.Theme = null;
-            GetWindow().Theme = null; Theme = null; Ui.SetAccent(new Color(w.Accent)); ApplyTheme(); foreach (var x in others) x.Theme = _theme; foreach (var x in sheets) x.Theme = _theme;
-        } _worldPicture.Texture = ScenePage.Picture(w.Id); _worldName.Text = w.Name;
+Restyle(() => Ui.SetAccent(new Color(w.Accent)));
+        _worldPicture.Texture = ScenePage.Picture(w.Id); _worldName.Text = w.Name;
     }
 
     private void BuildTop(VBoxContainer col)
     {
         var top = new HBoxContainer(); top.AddThemeConstantOverride("separation", 7); col.AddChild(top);
-        Label Stat(string icon) { var pic = new TextureRect { Texture = Icons.Get(icon), StretchMode = TextureRect.StretchModeEnum.KeepCentered }; Ui.Paint(() => pic.Modulate = Ui.Accent); top.AddChild(pic); var l = Ui.Label(""); top.AddChild(l); top.AddChild(new Control { CustomMinimumSize = new Vector2(10, 0) }); return l; }
-        _birds = Stat("bird"); _fps = Stat("gauge"); _birds.ClipText = false; _twitch = Stat("chat"); _twitch.MouseFilter = MouseFilterEnum.Stop; _twitch.MouseDefaultCursorShape = CursorShape.PointingHand; _twitch.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart); }; _twitch.ClipText = true; _twitch.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; _twitch.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        Label Stat(string icon) { var pill = new PanelContainer { ThemeTypeVariation = "Stat", SizeFlagsVertical = SizeFlags.ShrinkCenter }; var inside = new HBoxContainer(); inside.AddThemeConstantOverride("separation", 7); pill.AddChild(inside); var pic = new TextureRect { Texture = Icons.Get(icon), StretchMode = TextureRect.StretchModeEnum.KeepCentered }; Ui.Paint(() => pic.Modulate = Ui.Accent); inside.AddChild(pic); var l = Ui.Label("", null, 14); inside.AddChild(l); top.AddChild(pill); return l; }
+        _birds = Stat("bird"); _fps = Stat("gauge"); _birds.ClipText = false; _twitch = Stat("chat"); _twitch.MouseFilter = MouseFilterEnum.Stop; _twitch.MouseDefaultCursorShape = CursorShape.PointingHand; _twitch.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart); }; top.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         // The same look for all three: filled while there is something to show, plain while it is on screen.
         Button Small(Action press, string icon) { var b = Ui.Button("", press, null, null, "SmallPrimary"); b.Icon = Icons.Get(icon, 15); b.SizeFlagsVertical = SizeFlags.ShrinkCenter; top.AddChild(b); return b; }
         _eye = Small(() => _s.Settings.Change(x => x.Layout.HidePreview = !x.Layout.HidePreview), "eye");
@@ -203,7 +210,7 @@ public sealed partial class AdminPanel : Control
 
     private void Open(Page page)
     {
-        _current = page; _pageTitle.Text = page.Title; page.Make();
+        _current = page; bool other = _pageTitle.Text != page.Title; _pageTitle.Text = page.Title; _pageAbout.Text = page.About; page.Make();
         // Only the open page is part of the window. Hidden ones would still be restyled and laid out with every change.
         foreach (var (p, tab) in _pages)
         {
@@ -214,6 +221,8 @@ public sealed partial class AdminPanel : Control
         foreach (var (p, tab) in _pages) if (p.Secret) tab.Visible = p == page || _s.Yard.Yard.Driving;
         if (page is not VehiclePage) _s.Yard.Select(false);
         page.Refresh(); page.Live(); foreach (var f in _folds) f();
+        // A short fade shows that the page is another one.
+        page.Modulate = Colors.White; if (other && IsInsideTree() && _s.Settings.Current.Look.Motion) { page.Modulate = new Color(1, 1, 1, .2f); page.CreateTween().SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Cubic).TweenProperty(page, "modulate:a", 1f, 0.16); }
     }
 
     private bool _narrow; private string Say(string text) => _narrow ? "" : text;
@@ -248,7 +257,7 @@ public sealed partial class FindOstrich : VBoxContainer
     public FindOstrich(Services s, AdminPanel panel)
     {
         (_s, _panel) = (s, panel); AddThemeConstantOverride("separation", 2); _hits.AddThemeConstantOverride("separation", 1); AddChild(_hits); _hits.Visible = false;
-        _box = new LineEdit { PlaceholderText = "Find Ostrich", ClearButtonEnabled = true, RightIcon = Icons.Get("bird", 15), MaxLength = 30, TooltipText = "Type part of a name. Enter selects the first one." }; AddChild(_box);
+        _box = new LineEdit { PlaceholderText = "Find Ostrich", ClearButtonEnabled = true, MaxLength = 30, TooltipText = "Type part of a name. Enter selects the first one." }; AddChild(_box); Ui.Paint(() => _box.RightIcon = Icons.Get("bird", 15, Ui.Dim));
         _box.TextChanged += _ => { _at = 0; Look(); }; _box.TextSubmitted += _ => Take(_at); _box.GuiInput += Keys; s.Bus.Subscribe<OstrichSpawned>(_ => Later()); s.Bus.Subscribe<OstrichRemoved>(_ => Later());
     }
     private void Later() { if (_box.Text.Trim() != "") Look(); }

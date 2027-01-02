@@ -12,7 +12,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>What appears over the stream for each kind of event. Shows either the list of alerts or one alert, never both.</summary>
 public sealed partial class OverlaysPage : Page
 {
-    public override string Title => "Overlays";
+    public override string Title => "Overlays"; public override string About => "Alerts with sound, video, pictures and text";
     private static readonly (AlertKind Kind, string Name, string Amount, string Icon)[] Kinds = [(AlertKind.Follow, "Somebody follows", "", "heart"), (AlertKind.Subscription, "New subscription", "", "star"), (AlertKind.Resub, "Resub", "Months", "star"), (AlertKind.Gift, "Gifted subs", "Gifts", "gift"), (AlertKind.Cheer, "Bits", "Bits", "bits"), (AlertKind.Raid, "Raid", "Viewers", "people"), (AlertKind.Reward, "Channel point reward", "", "clock"), (AlertKind.FirstVisit, "First visit to the farm", "", "door"), (AlertKind.Ban, "UFO abduction", "", "ufo")];
     private static (AlertKind Kind, string Name, string Amount, string Icon) Of(Alert a) => Kinds.First(k => k.Kind == a.Kind);
     private AlertHost H => S.Alerts; private Alert? _open; private LayoutEditor? _editor; private Label _info = null!; private Control _list = null!, _edit = null!; private Action _fill = () => { };

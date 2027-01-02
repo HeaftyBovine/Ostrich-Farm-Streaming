@@ -11,7 +11,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>How the finished picture looks, and what that costs.</summary>
 public sealed partial class GraphicsPage : Page
 {
-    public override string Title => "Graphics";
+    public override string Title => "Graphics"; public override string About => "Filters, quality and the look of every ostrich";
     private GraphicsSettings G => S.Settings.Current.Graphics; private PerformanceSettings Q => S.Settings.Current.Performance;
     protected override void Build() => Parts(_ => true, ("Filter", Filters), ("Picture", Picture), ("Performance", Quality));
 

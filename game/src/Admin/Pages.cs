@@ -12,7 +12,7 @@ namespace OstrichFarm.Game.Admin;
 
 public sealed partial class DashboardPage : Page
 {
-    public override string Title => "Dashboard"; protected override List<string>? Order { get => S.Settings.Current.Layout.Dashboard; set => S.Settings.Change(s => s.Layout.Dashboard = value ?? new()); }
+    public override string Title => "Dashboard"; public override string About => "Your farm at a glance"; protected override List<string>? Order { get => S.Settings.Current.Layout.Dashboard; set => S.Settings.Change(s => s.Layout.Dashboard = value ?? new()); }
     protected override void Build()
     {
         var grid = Add(new GridContainer { Columns = 2 }); grid.AddThemeConstantOverride("h_separation", 8); grid.AddThemeConstantOverride("v_separation", 8);
@@ -65,7 +65,7 @@ public sealed partial class DashboardPage : Page
 
 public sealed partial class OstrichesPage : Page
 {
-    public override string Title => "Ostriches";
+    public override string Title => "Ostriches"; public override string About => "Everybody who chats, one by one";
     private ItemList _list = null!;
     private string _signature = "", _search = "";
     private bool _everyone;
@@ -243,7 +243,7 @@ public sealed partial class OstrichesPage : Page
 
 public sealed partial class CameraPage : Page
 {
-    public override string Title => "Scenes";
+    public override string Title => "Scenes"; public override string About => "Camera positions and shortcuts";
     private Func<InputEventKey, bool> _record = _ => false;
     public override void _Input(InputEvent e) { if (IsVisibleInTree() && e is InputEventKey k && _record(k)) GetViewport().SetInputAsHandled(); }
     protected override void Build()
@@ -297,7 +297,7 @@ public sealed partial class CameraPage : Page
 
 public sealed partial class DeveloperPage : Page
 {
-    public override string Title => "Developer tools";
+    public override string Title => "Developer tools"; public override string About => "Try things out without a live stream";
     private int _version = -1;
     private OptionButton _role = null!;
     public const int TestPart = 0, EventsPart = 1, TimingPart = 2, InsidePart = 3;
@@ -390,12 +390,16 @@ public sealed partial class Sparkline(string title, string unit, Func<List<doubl
 /// <summary>The control window itself, and everything that is stored.</summary>
 public sealed partial class AppPage : Page
 {
-    public override string Title => "App and storage";
+    public override string Title => "App and storage"; public override string About => "Colors, updates, windows and your data";
     private Label _check = null!;
     /// <summary>The same choice here and beside the settings of each window.</summary>
     internal static void StartChoice(Page page, string name, Func<WindowStart> get, Action<GameSettings, WindowStart> set) => page.Pick(name, ["If open last time", "Always open", "Never open"], () => (int)get(), v => page.Settings.Change(s => set(s, (WindowStart)v)));
     protected override void Build()
     {
+        Section("Colors"); var skins = Add(new GridContainer { Columns = 2 }); skins.AddThemeConstantOverride("h_separation", 9); skins.AddThemeConstantOverride("v_separation", 9); foreach (var k in Skin.All) { var t = new SkinTile(k, S, () => S.Settings.Change(s => { s.Look.Theme = k.Id; if (s.Look.Accent is Skin.FromWorld or Skin.FromTheme) s.Look.Accent = k.Id == "charcoal" ? Skin.FromWorld : Skin.FromTheme; })); skins.AddChild(t); OnRefresh(t.Sync); Entry("Color theme: " + k.Name, t); }
+        LookSettings Look() => S.Settings.Current.Look; Choice("Accent color", ["From the world on screen", "From the theme", "My own"], () => Look().Accent switch { Skin.FromWorld => 0, Skin.FromTheme => 1, _ => 2 }, v => S.Settings.Change(s => s.Look.Accent = v switch { 0 => Skin.FromWorld, 1 => Skin.FromTheme, _ => "#" + Ui.Accent.ToHtml(false) }));
+        var mine = Add(new VBoxContainer()); var outer = BeginGroup(mine); Color("My accent", () => Godot.Color.HtmlIsValid(Look().Accent) ? new Color(Look().Accent) : Ui.Accent, c => S.Settings.Change(s => s.Look.Accent = "#" + c.ToHtml(false))); Note("It is made a little lighter or darker where it could not be read otherwise."); EndGroup(outer); OnRefresh(() => mine.Visible = Look().Accent is not (Skin.FromWorld or Skin.FromTheme));
+        Toggle("Small movements", () => Look().Motion, v => S.Settings.Change(s => s.Look.Motion = v), "The fade between pages, and the life on the Welcome page."); Note("Only for this window. Your stream looks the same with every theme.");
         Section("Updates"); Value("This version", () => Release.Version); var news = Add(new UpdateBar(App.Updates, S.Settings, true)); Entry("Update available", news); var said = Add(Ui.Note("")); OnLive(() => said.Text = UpdateBar.Says(App.Updates)); Toggle("Look for updates once a day", () => S.Settings.Current.Updates.Check, v => S.Settings.Change(s => s.Updates.Check = v), "Asks GitHub for the newest version number. Nothing is downloaded until you say so."); Buttons(("Check now", () => { S.Settings.Change(s => s.Updates.Skip = ""); App.Updates.Look(); }), ("Update log", () => Panel.ShowLog()));
         Section("When the farm opens"); StartChoice(this, "Broadcast window", () => S.Settings.Current.Broadcast.Start, (s, v) => s.Broadcast.Start = v); StartChoice(this, "Overlay window", () => S.Settings.Current.Alerts.Start, (s, v) => s.Alerts.Start = v); Note("Browser sources in OBS need neither of the two windows.");
         Section("Performance"); Toggle("Show the farm preview", () => !S.Settings.Current.Layout.HidePreview, v => S.Settings.Change(s => s.Layout.HidePreview = !v), "The picture of the farm in this window."); var draws = Add(Ui.Note("")); OnLive(() => draws.Text = S.Output.Drawing ? !S.Settings.Current.Layout.HidePreview ? "The farm is being drawn. Without the preview, that stops whenever neither the broadcast window nor the Farm source in OBS is in use." : "The farm is being drawn for the broadcast window or OBS." : "The farm is not being drawn at all right now. The ostriches carry on.");

@@ -45,13 +45,13 @@ public sealed partial class BarnWall : Control
     public override void _Ready() { MouseFilter = MouseFilterEnum.Ignore; Resized += QueueRedraw; }
     public override void _Draw()
     {
-        DrawRect(new(Vector2.Zero, Size), Red); float wide = 74; int n = (int)(Size.X / wide) + 1; for (int i = 0; i < n; i++) { if (i % 3 == 1) DrawRect(new(i * wide, 0, wide, Size.Y), new Color(Shade, 0.16f)); DrawRect(new(i * wide, 0, 3, Size.Y), new Color(Shade, 0.55f)); DrawRect(new(i * wide + 3, 0, 1.5f, Size.Y), new Color(Cream, 0.07f)); }
+        DrawRect(new(Vector2.Zero, Size), Red); float wide = 74; int n = (int)(Size.X / wide) + 1; for (int i = 0; i < n; i++) { if (i % 3 == 1) DrawRect(new(i * wide, 0, Math.Min(wide, Size.X - i * wide), Size.Y), new Color(Shade, 0.16f)); DrawRect(new(i * wide, 0, 3, Size.Y), new Color(Shade, 0.55f)); DrawRect(new(i * wide + 3, 0, 1.5f, Size.Y), new Color(Cream, 0.07f)); }
         // The boards along the edge of the opening, and their shadow on the wall.
         float x = Size.X - Trim; DrawRect(new(x - 7, 0, 7, Size.Y), new Color(Shade, 0.6f)); DrawRect(new(x, 0, Trim, Size.Y), Cream); DrawRect(new(x + Trim - 5, 0, 5, Size.Y), new Color("#d5c6ab")); foreach (float y in new[] { 0.06f, 0.5f, 0.94f }) foreach (float dx in new[] { 8f, 16f }) DrawCircle(new(x + dx - 1, Size.Y * y + (dx - 12)), 2.2f, new Color("#a89878"));
     }
 }
 
-/// <summary>The first thing on screen. It costs next to nothing: one still picture, and the farm is only loaded when the streamer opens it.</summary>
+/// <summary>The first thing on screen. It costs little: pictures with a few moving things between them, and the farm is only loaded when the streamer opens it.</summary>
 public sealed partial class WelcomeScreen : Control
 {
     private SettingsService _settings = null!; private TwitchConnection _twitch = null!; private StreamWatch _live = null!; private Label _note = null!, _state = null!, _about = null!, _clock = null!, _hint = null!, _word = null!, _codeText = null!; private Button _open = null!, _sign = null!, _again = null!; private Control _code = null!, _row = null!; private readonly StyleBoxFlat _pill = new(); private double _in; private string? _device; private bool _busy;
@@ -68,10 +68,10 @@ public sealed partial class WelcomeScreen : Control
     public void Setup(SettingsService settings, TwitchConnection twitch, StreamWatch live, Core.App.UpdateCheck updates, Action open)
     {
         (_settings, _twitch, _live) = (settings, twitch, live); Name = "WelcomeScreen"; Ui.SetAccent(new Color("#f0b44c")); Theme = Ui.CreateTheme(); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); Color cream = BarnWall.Cream, soft = new Color("#ecd2bd");
-        var view = new TextureRect { Texture = GD.Load<Texture2D>("res://assets/ui/welcome.jpg"), StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore }; AddChild(view); var wall = new BarnWall(); AddChild(wall);
+        var view = new WelcomeFarm(); AddChild(view); view.Setup(() => settings.Current.Look.Motion); var wall = new BarnWall(); AddChild(wall);
         var inner = new MarginContainer(); inner.AddThemeConstantOverride("margin_top", 40); inner.AddThemeConstantOverride("margin_bottom", 26); inner.AddThemeConstantOverride("margin_left", 58); inner.AddThemeConstantOverride("margin_right", 74); wall.AddChild(inner); inner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 10); inner.AddChild(col); void Gap(int h) => col.AddChild(new Control { CustomMinimumSize = new Vector2(0, h) }); void Push(float part) => col.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsStretchRatio = part });
         Push(1); var sign = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ShrinkBegin }; var board = Flat(new Color("#ece4d4"), 28, 4, 4); board.ContentMarginTop = 20; board.SetBorderWidthAll(5); board.BorderColor = Colors.White; board.ShadowColor = new Color(BarnWall.Shade, 0.75f); board.ShadowSize = 3; board.ShadowOffset = new Vector2(3, 7); sign.AddThemeStyleboxOverride("panel", board); col.AddChild(sign);
-        var title = Ui.Label("OSTRICH FARM", new Color("#7a2a20"), 64); title.AddThemeFontOverride("font", Fonts.Get("luckiest-guy")); sign.AddChild(title); Gap(18);
+        var title = Ui.Label("OSTRICH FARM", new Color("#7a2a20"), 64); title.AddThemeFontOverride("font", Fonts.Get("luckiest-guy")); sign.AddChild(title); Gap(18); _board = sign;
         _note = Words(17, cream); col.AddChild(_note);
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 14); _row = row; col.AddChild(row); var tag = new PanelContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter }; _pill.SetCornerRadiusAll(5); _pill.ContentMarginLeft = _pill.ContentMarginRight = 14; _pill.ContentMarginTop = _pill.ContentMarginBottom = 3; tag.AddThemeStyleboxOverride("panel", _pill); row.AddChild(tag); _word = Ui.Label("", Colors.White, 21); _word.AddThemeFontOverride("font", Ui.BoldFont); tag.AddChild(_word);
         _state = Ui.Label("", cream, 21); _state.SizeFlagsHorizontal = SizeFlags.ExpandFill; _state.ClipText = true; row.AddChild(_state); _again = Knob("", live.Refresh, BarnWall.Shade, cream, 16, 7, "refresh"); _again.TooltipText = "Ask Twitch again"; row.AddChild(_again);
@@ -81,7 +81,14 @@ public sealed partial class WelcomeScreen : Control
         Gap(6); col.AddChild(new UpdateBar(updates, settings, true)); Push(1.4f);
         var foot = new HFlowContainer(); foot.AddThemeConstantOverride("h_separation", 18); col.AddChild(foot); foot.AddChild(Ui.Label($"Version {Release.Version}, made by TooManyHooks", soft, 13)); void Link(string text, Action act) { var l = new LinkButton { Text = text, Underline = LinkButton.UnderlineMode.Always, FocusMode = FocusModeEnum.All }; l.AddThemeFontSizeOverride("font_size", 13); foreach (var k in new[] { "font_color", "font_focus_color", "font_pressed_color" }) l.AddThemeColorOverride(k, cream); l.AddThemeColorOverride("font_hover_color", BarnWall.Sun); l.Pressed += act; foot.AddChild(l); } Link("Update log", ShowLog); Link("Report a problem or suggest something", ShowFeedback);
         // The wall keeps its width while there is room; the picture gets the rest.
-        void Place() { float w = Size.X < 900 ? Size.X : Math.Clamp(Size.X * 0.42f, 560, 760); wall.Position = Vector2.Zero; wall.Size = new Vector2(w, Size.Y); view.Visible = w < Size.X; view.Position = new Vector2(w, 0); view.Size = new Vector2(Math.Max(1, Size.X - w), Size.Y); } Resized += Place; Place(); Fill(); _open.GrabFocus();
+        void Place() { float w = Size.X < 900 ? Size.X : Math.Clamp(Size.X * 0.42f, 560, 760); wall.Position = Vector2.Zero; wall.Size = new Vector2(w, Size.Y); view.Visible = w < Size.X; view.Position = new Vector2(w, 0); view.Size = new Vector2(Math.Max(1, Size.X - w), Size.Y); } Resized += Place; Place(); Fill(); _open.GrabFocus(); Swing();
+    }
+
+    private Control _board = null!;
+    /// <summary>The sign swings a little when the page appears, as if somebody had just hung it up.</summary>
+    public async void Swing()
+    {
+        if (!_settings.Current.Look.Motion || DisplayServer.GetName() == "headless") return; for (int i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); _board.PivotOffset = new Vector2(_board.Size.X / 2, 6); _board.RotationDegrees = -3.2f; CreateTween().SetTrans(Tween.TransitionType.Elastic).SetEase(Tween.EaseType.Out).TweenProperty(_board, "rotation", 0f, 1.6);
     }
 
     public void ShowLog() => Sheet.Show(this, "Update log", new LogView()); public void ShowFeedback() => Sheet.Show(this, "Report or suggest", new FeedbackForm(FeedbackForm.Basics));

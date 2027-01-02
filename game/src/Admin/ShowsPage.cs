@@ -9,7 +9,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>What ostriches do when viewers subscribe, arrive or are banned.</summary>
 public sealed partial class ShowsPage : Page
 {
-    public override string Title => "Events";
+    public override string Title => "Events"; public override string About => "What ostriches do when something happens";
     private EventSettings E() => S.Settings.Current.Events;
     protected override void Build() => Parts(_ => true, ("Fence", Fence), ("Barn", Barn), ("Bubbles", Bubbles), ("Arrivals", Arrivals), ("Bans", Bans), ("Social", Social));
 

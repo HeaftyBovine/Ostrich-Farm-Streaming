@@ -15,7 +15,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>The streamer's own list of channel point rewards.</summary>
 public sealed partial class RewardsPage : Page
 {
-    public override string Title => "Redeems";
+    public override string Title => "Redeems"; public override string About => "What viewers can get for channel points";
     private static readonly (RewardKind Kind, string Name)[] Kinds = [(RewardKind.ChooseItem, "An item the viewer types"), (RewardKind.RandomItem, "A random new item"), (RewardKind.Item, "One certain item"), (RewardKind.Nameplate, "A nameplate"), (RewardKind.Fence, "Jump on the fence"), (RewardKind.Roof, "Climb the barn"), (RewardKind.World, "Change the world"), (RewardKind.Look, "A look for their ostrich"), (RewardKind.Color, "New colors"), (RewardKind.Size, "A new size"), (RewardKind.Build, "A look I build myself"), (RewardKind.Behavior, "Do something")];
     private Reward? _edit; private Action _showEditor = () => { };
     protected override void Build() => Parts(_ => true, ("Rewards", List), ("Looks", Looks), ("Items", Items), ("Test", Test)); public const int TestPart = 3;
@@ -131,7 +131,7 @@ public sealed partial class RewardsPage : Page
 /// <summary>The tractor, or whatever stands in its place in this world.</summary>
 public sealed partial class VehiclePage : Page
 {
-    public override string Title => "Vehicle"; public override bool Secret => true; private VehicleSettings V => S.Settings.Current.Vehicle;
+    public override string Title => "Vehicle"; public override string About => "Nobody has to know about this"; public override bool Secret => true; private VehicleSettings V => S.Settings.Current.Vehicle;
     protected override void Build()
     {
         var y = S.Yard.Yard; Section("Driving"); var name = Add(Ui.Heading("", 19)); Button go = null!; go = Primary("Drive", () => App.Drive(!y.Driving)); OnLive(() => { name.Text = S.Yard.VehicleName; go.Text = y.Driving ? "Stop driving" : "Drive"; });

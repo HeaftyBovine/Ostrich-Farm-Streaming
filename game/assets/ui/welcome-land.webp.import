@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cfc3bjqsi5fau"
-path="res://.godot/imported/welcome.jpg-e3121e306d7d88c8d4dd52fae0e8873a.ctex"
+uid="uid://diwh1qs21cvvx"
+path="res://.godot/imported/welcome-land.webp-26b58f85e347de59eab5102a8811cee5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/welcome.jpg"
-dest_files=["res://.godot/imported/welcome.jpg-e3121e306d7d88c8d4dd52fae0e8873a.ctex"]
+source_file="res://assets/ui/welcome-land.webp"
+dest_files=["res://.godot/imported/welcome-land.webp-26b58f85e347de59eab5102a8811cee5.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.9
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

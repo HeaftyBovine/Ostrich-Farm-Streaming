@@ -11,7 +11,7 @@ namespace OstrichFarm.Game.Admin;
 /// <summary>The world on screen: which one, its light, its signs and letters, and the games that choose it.</summary>
 public sealed partial class ScenePage : Page
 {
-    public override string Title => "Worlds";
+    public override string Title => "Worlds"; public override string About => "Where the farm is, its signs and its light";
     private WorldSettings W => S.Settings.Current.Worlds;
     private string[] Names => S.Worlds.Catalog.Worlds.Select(w => w.Name).ToArray();
     private int IndexOf(string id) => Math.Max(0, S.Worlds.Catalog.Worlds.FindIndex(w => w.Id == id));
@@ -90,7 +90,7 @@ public sealed partial class WorldCard : VBoxContainer
         (_w, _s) = (w, s); SizeFlagsHorizontal = SizeFlags.ExpandFill; AddThemeConstantOverride("separation", 3);
         var b = new TextureButton { TextureNormal = ScenePage.Picture(w.Id), IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.KeepAspectCovered, CustomMinimumSize = new Vector2(150, 98), SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipContents = true, MouseDefaultCursorShape = CursorShape.PointingHand, TooltipText = $"Change to {w.Name}" }; AddChild(b); b.Pressed += () => s.Worlds.Choose(w.Id);
         var edge = new Panel { MouseFilter = MouseFilterEnum.Ignore }; edge.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); edge.AddThemeStyleboxOverride("panel", _frame); b.AddChild(edge); _frame.SetBorderWidthAll(3);
-        bool over = false; void Look() { bool now = (s.Worlds.Next ?? s.Worlds.Current).Id == w.Id; _frame.BorderColor = now ? new Color(w.Accent) : over || b.HasFocus() ? Ui.Text : Colors.Transparent; _name!.Text = now ? w.Name + (s.Worlds.Next != null ? ", changing" : ", on screen") : w.Name; _name.AddThemeColorOverride("font_color", now ? new Color(w.Accent) : Ui.Text); }
+        bool over = false; void Look() { bool now = (s.Worlds.Next ?? s.Worlds.Current).Id == w.Id; _frame.BorderColor = now ? Ui.Skin.Fit(new Color(w.Accent)) : over || b.HasFocus() ? Ui.Text : Colors.Transparent; _name!.Text = now ? w.Name + (s.Worlds.Next != null ? ", changing" : ", on screen") : w.Name; _name.AddThemeColorOverride("font_color", now ? Ui.Skin.Fit(new Color(w.Accent)) : Ui.Text); }
         _name = Ui.Label(w.Name, null, 14); _name.ClipText = true; AddChild(_name); b.MouseEntered += () => { over = true; Look(); }; b.MouseExited += () => { over = false; Look(); }; b.FocusEntered += Look; b.FocusExited += Look;
         double next = 0; TreeEntered += Look; b.Pressed += Look; s.Bus.Subscribe<Core.Events.WorldChanged>(_ => Look()); _tick = d => { if ((next -= d) <= 0) { next = 0.3; Look(); } };
     }

@@ -40,6 +40,7 @@ public sealed class GameSettings
     public SourceSettings Sources { get; set; } = new();
     public LayoutSettings Layout { get; set; } = new();
     public UpdateSettings Updates { get; set; } = new();
+    public LookSettings Look { get; set; } = new();
 
     /// <summary>True while only ostriches and objects are drawn, with nothing behind them.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool SeeThrough => Broadcast.Transparent || Overlay.Active;
@@ -130,6 +131,8 @@ public sealed class GameSettings
     }
 }
 
+/// <summary>The control window. Accent: "world" for the colour of the world on screen, "theme" for that of the theme, or a colour such as "#7fb2ff".</summary>
+public sealed class LookSettings { public string Theme { get; set; } = "charcoal"; public string Accent { get; set; } = "world"; public bool Motion { get; set; } = true; }
 public sealed class BroadcastSettings { /** <summary>A plain color behind the transparent picture for programs that cannot use transparency, such as "#00ff00". Empty for none.</summary> */ public string KeyColor { get; set; } = ""; public int Width { get; set; } = 1920; public int Height { get; set; } = 1080; public int FrameRate { get; set; } = 60; public bool Borderless { get; set; } public bool Fullscreen { get; set; } public bool Transparent { get; set; } public WindowStart Start { get; set; } public bool WasOpen { get; set; }
     /// <summary>Up to 1.0.0-rc.1, where it was on without anybody choosing it. Converted by Normalize.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public bool? OpenOnStart { get; set; }

@@ -168,9 +168,11 @@ Login tokens never go in the database. They are encrypted with Windows DPAPI in 
 
 ### Welcome screen, opening and closing
 
-`Main` has two halves. The base (database, settings, rewards, Twitch account, `StreamWatch`, page server, tray icon) lives as long as the program. The farm (everything else) hangs under one node and is created by `OpenFarm`. The welcome screen shows one still picture of the farm, made with `--pictures-only=welcome`, and draws its barn wall itself. Every hub that outlives the farm has a `Scope`: it remembers its listeners before opening and drops the later ones on closing, so a closed farm can be freed. The addresses for OBS answer from the start.
+`Main` has two halves. The base (database, settings, rewards, Twitch account, `StreamWatch`, page server, tray icon) lives as long as the program. The farm (everything else) hangs under one node and is created by `OpenFarm`. The welcome screen draws its barn wall itself; the view beside it is `WelcomeFarm`. Every hub that outlives the farm has a `Scope`: it remembers its listeners before opening and drops the later ones on closing, so a closed farm can be freed. The addresses for OBS answer from the start.
 
 `StreamSession` decides whose ostriches belong here: when a stream begins, whoever has not written since then goes home. After a restart in the same stream, `event_history` tells who was present.
+
+`WelcomeFarm` stacks pictures made from the real farm: sky, clouds, land, ostriches behind the fence, fence, and the one on it. `--pictures-only=welcome` photographs each layer on black and on white, and `tools/welcome.py` works out its transparency from the two. The ostriches are `OstrichFigure`s in two small transparent viewports with the same camera. They follow simple routes with poses from `PoseLibrary`; there is no simulation and no path finding. `welcome.gdshader` gives pictures and ostriches the same evening light. Everything live is made in steps after the page is on screen, rests when the window is not in front, and is thrown away while the farm is open.
 
 ### Barn
 
@@ -336,7 +338,7 @@ A preset with `overlay` and `autoFit`. `CameraRig` works out an orthographic vie
 
 ### Control window
 
-The window takes its colour from the world on screen. `Ui.Paint` registers how each style gets its colour; `SetAccent` runs them again. Pages list their settings (`SettingEntry`) for the search. The Dashboard's sections can be moved (`Page.Order`, kept by title). Sizes, folded groups and the tray switch are in `layout` of the settings; `Splitter` changes the wanted size and `AdminPanel.Arrange` applies what the window allows. Each of the three columns scrolls for itself, so no column can push another out of the window; `AdminPanel.Unreachable` checks this for every page in three window sizes. A click on an ostrich goes to `Page.Takes` of the open page first. Whether a window opens with the farm is `WindowStart`; `Main.RememberWindows` notes which are open. Things from outside always come with `Ui.ShowFolder`. Fonts are Atkinson Hyperlegible Next and Bricolage Grotesque (SIL Open Font License, texts in `assets/ui`).
+`Skin` lists the themes. The accent comes from the world on screen, the theme or the streamer (`look` in the settings), and `Skin.Fit` changes its brightness until the contrast with the panel is at least 4.6. `Ui.Paint` registers how each style gets its colour; `Use` and `SetAccent` run them again, and `Ui.Recolor` follows with the colours that single controls have of their own. Pages are built when they are first needed, or one by one shortly after opening. Only the open page is in the tree. Pages list their settings (`SettingEntry`) for the search. The Dashboard's sections can be moved (`Page.Order`, kept by title). Sizes, folded groups and the tray switch are in `layout` of the settings; `Splitter` changes the wanted size and `AdminPanel.Arrange` applies what the window allows. Each of the three columns scrolls for itself, so no column can push another out of the window; `AdminPanel.Unreachable` checks this for every page in three window sizes. A click on an ostrich goes to `Page.Takes` of the open page first. Whether a window opens with the farm is `WindowStart`; `Main.RememberWindows` notes which are open. Things from outside always come with `Ui.ShowFolder`. Fonts are Atkinson Hyperlegible Next and Bricolage Grotesque (SIL Open Font License, texts in `assets/ui`).
 
 ### Cosmetics
 
@@ -409,6 +411,12 @@ Reference: 1920x1080, 60 fps, 50 ostriches, medium quality.
 | Memory | under 500 MB | about 240 MB with graphics |
 | GPU time on the streaming PC | under 4 ms | **not measured: needs your PC** |
 | Saving, cost to the simulation thread | under 5 ms for 50 viewers | 13 ms for 1,000 viewers |
+
+How the work is kept small: an ostrich looks around for others 20 times a second instead of in every picture, neighbours come from a fixed board of 64 x 64 squares, and the walking area is also kept as squares of 0.25 m, so that "is this spot allowed" needs no question to the navigation server. Events, cooldowns and values are passed on without making garbage.
+
+### Hostile conditions
+
+What the app saved itself is read leniently (`Json.Saved`, `GameSettings.Restore`): an unreadable part goes back to its default, the rest stays. Files that ship with the app are read strictly, so that a typing error is noticed. `--monkey=ROUNDS --seed=N` with the smoke test does random things, including nonsense names and settings, and checks after each round that everything is in order. `--endurance` changes worlds and reopens the farm again and again and watches memory.
 
 ## 10. Plan
 

@@ -1,5 +1,27 @@
 # Update log
 
+## 1.0.0, 1 January 2027
+
+The first public version of Ostrich Farm.
+
+### New
+- Eight color themes for the app: Charcoal, Midnight, Barn red, Meadow, Savanna, Dusk, Daylight and High contrast. See App and storage, Colors. The highlight color can follow the world, belong to the theme, or be your own.
+- The Welcome page is alive: ostriches stroll past the barn, one balances on the fence, clouds drift and the windmill turns. Click the one on the fence.
+- "Small movements" under Colors switches off this animation and the fades in the app.
+
+### Changed
+- The farm takes much less work, above all with many ostriches. With 150 of them, moving everybody takes about a quarter of the time it did.
+- The app opens the farm faster.
+- The pages of the app are tidier: settings that belong together share a panel, and each page says what it is for.
+
+### Fixed
+- The settings under Events, Social were forgotten when the app was closed.
+- A viewer who waited in line for a place could end up with two ostriches.
+- Picking up an ostrich while the farm preview was hidden could make it disappear.
+- A name with broken characters could close the app.
+- Damaged or incomplete settings no longer keep the app from starting. What cannot be read goes back to its default.
+- Closing the farm at the moment its world was still being prepared could close the app.
+
 ## 1.0.0-rc.4, 1 January 2027
 
 Still a test version on the way to 1.0. This version adds to your farm's database. Older versions cannot open it afterwards. A backup is made first.

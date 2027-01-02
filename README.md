@@ -5,7 +5,7 @@ Made by **TooManyHooks**.
 
 ![The Welcome page](docs/welcome.jpg)
 
-Status: **version 1.0.0-rc.4**, a test version before the first test on a real stream. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. See `docs/PHASE_1_REPORT.md`.
+**Version 1.0.0**, the first public release. Webcam, OBS control, lasting destruction, achievements and mini-games are not built yet. What was tested and what was not is in `docs/PHASE_1_REPORT.md`.
 
 ## Install (Windows 10 or 11, 64-bit)
 
@@ -30,7 +30,15 @@ How to publish a version: `docs/RELEASING.md`.
 
 It shows whether you are live, with a button to look again. How often it looks by itself is under **Twitch and OBS** > **Live check**. **Open the Farm** loads everything and follows your chat. When your stream ends, the farm empties and the welcome screen returns. You can also open the farm before you go live: it stays open, and whoever was there before the stream goes home when it starts.
 
+The picture beside the wall is alive but is not the farm: a few ostriches on simple routes, clouds and the windmill. Click the one on the fence. It rests while another window is in front and is gone while the farm is open.
+
 Then two windows are open: **Ostrich Farm Control** (yours) and **Ostrich Farm Broadcast** (for OBS). **Dashboard** > **Reset session** sends everyone home until they chat again.
+
+## Colors of the app
+
+![The eight themes](docs/themes.jpg)
+
+**App and storage** > **Colors**: Charcoal, Midnight, Barn red, Meadow, Savanna, Dusk, Daylight and High contrast. The accent color follows the world on screen, belongs to the theme, or is your own; the app makes it lighter or darker until it can be read. **Small movements** switches off the Welcome animation and the fades. Your stream looks the same with every theme.
 
 ## First look
 

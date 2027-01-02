@@ -129,7 +129,16 @@ public sealed partial class AdminPanel : Control
         _worldName = Ui.Label("", null, 16); _worldName.ThemeTypeVariation = "AccentLabel"; _worldName.AddThemeFontOverride("font", Ui.BoldFont); nav.AddChild(_worldName); _worldWhy = Ui.Label("", Ui.Dim, 13); _worldWhy.ClipText = true; nav.AddChild(_worldWhy); nav.AddChild(new UpdateBar(Main.Instance!.Updates, _s.Settings, false));
     }
 
-    private string _accent = "";
+    private string _accent = ""; private Control _stats = null!; private HBoxContainer _pills = null!;
+    /// <summary>Hides the frame rate first, then Twitch, which the navigation shows as well.</summary>
+    private void Fit()
+    {
+        var all = _pills.GetChildren().OfType<Control>().ToArray(); if (all.Length < 3) return; float birds = all[0].GetCombinedMinimumSize().X, fps = all[1].GetCombinedMinimumSize().X + 7, chat = all[2].GetCombinedMinimumSize().X + 7, room = _stats.Size.X; bool showChat = birds + chat <= room, showFps = showChat && birds + chat + fps <= room;
+        if (all[2].Visible != showChat) all[2].Visible = showChat; if (all[1].Visible != showFps) all[1].Visible = showFps; float high = all[0].GetCombinedMinimumSize().Y; if (_stats.CustomMinimumSize.Y != high) _stats.CustomMinimumSize = new Vector2(0, high);
+    }
+    /// <summary>For the test: the widest things that can stand there.</summary>
+    public string Crowd() { _birds.Text = "150 ostriches, 1250 waiting"; _twitch.Text = "a_name_of_twenty_five_let"; Fit(); return string.Join(" ", _pills.GetChildren().OfType<Control>().Select(c => c.Visible ? 1 : 0)); }
+
     /// <summary>Changes the colours of everything, here and in the windows that share the theme.</summary>
     private void Restyle(Action change)
     {
@@ -151,8 +160,10 @@ Restyle(() => Ui.SetAccent(new Color(w.Accent)));
     private void BuildTop(VBoxContainer col)
     {
         var top = new HBoxContainer(); top.AddThemeConstantOverride("separation", 7); col.AddChild(top);
-        Label Stat(string icon) { var pill = new PanelContainer { ThemeTypeVariation = "Stat", SizeFlagsVertical = SizeFlags.ShrinkCenter }; var inside = new HBoxContainer(); inside.AddThemeConstantOverride("separation", 7); pill.AddChild(inside); var pic = new TextureRect { Texture = Icons.Get(icon), StretchMode = TextureRect.StretchModeEnum.KeepCentered }; Ui.Paint(() => pic.Modulate = Ui.Accent); inside.AddChild(pic); var l = Ui.Label("", null, 14); inside.AddChild(l); top.AddChild(pill); return l; }
-        _birds = Stat("bird"); _fps = Stat("gauge"); _birds.ClipText = false; _twitch = Stat("chat"); _twitch.MouseFilter = MouseFilterEnum.Stop; _twitch.MouseDefaultCursorShape = CursorShape.PointingHand; _twitch.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart); }; top.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        // The capsules never make the window wider. When room is short, the less important ones step back first.
+        _stats = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipContents = true, MouseFilter = MouseFilterEnum.Ignore }; top.AddChild(_stats); var pills = new HBoxContainer(); pills.AddThemeConstantOverride("separation", 7); _stats.AddChild(pills); _pills = pills; _stats.Resized += Fit; pills.MinimumSizeChanged += Fit;
+        Label Stat(string icon) { var pill = new PanelContainer { ThemeTypeVariation = "Stat", SizeFlagsVertical = SizeFlags.ShrinkCenter }; var inside = new HBoxContainer(); inside.AddThemeConstantOverride("separation", 7); pill.AddChild(inside); var pic = new TextureRect { Texture = Icons.Get(icon), StretchMode = TextureRect.StretchModeEnum.KeepCentered }; Ui.Paint(() => pic.Modulate = Ui.Accent); inside.AddChild(pic); var l = Ui.Label("", null, 14); inside.AddChild(l); pills.AddChild(pill); return l; }
+        _birds = Stat("bird"); _fps = Stat("gauge"); _birds.ClipText = false; _twitch = Stat("chat"); _twitch.MouseFilter = MouseFilterEnum.Stop; _twitch.MouseDefaultCursorShape = CursorShape.PointingHand; _twitch.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenPage("Twitch and OBS").OpenPart(StreamPage.TwitchPart); };
         // The same look for all three: filled while there is something to show, plain while it is on screen.
         Button Small(Action press, string icon) { var b = Ui.Button("", press, null, null, "SmallPrimary"); b.Icon = Icons.Get(icon, 15); b.SizeFlagsVertical = SizeFlags.ShrinkCenter; top.AddChild(b); return b; }
         _eye = Small(() => _s.Settings.Change(x => x.Layout.HidePreview = !x.Layout.HidePreview), "eye");

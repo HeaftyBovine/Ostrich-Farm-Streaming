@@ -25,7 +25,7 @@ public sealed partial class ActivityBoard : VBoxContainer
     public void Setup(Services s)
     {
         _s = s; AddThemeConstantOverride("separation", 6); var top = new HBoxContainer(); AddChild(top); var title = Ui.Heading("Activity", 18); title.SizeFlagsHorizontal = SizeFlags.ExpandFill; top.AddChild(title);
-        var find = new LineEdit { PlaceholderText = "Filter by name or word", CustomMinimumSize = new Vector2(190, 0), ClearButtonEnabled = true }; Ui.Paint(() => find.RightIcon = Icons.Get("search", 15, Ui.Dim)); top.AddChild(find); find.TextChanged += t => { _find = t.Trim(); foreach (var c in _columns) Reset(c); };
+        var find = new LineEdit { PlaceholderText = "Name or word", TooltipText = "Shows only lines with this name or word", CustomMinimumSize = new Vector2(170, 0), ClearButtonEnabled = true }; Ui.Paint(() => find.RightIcon = Icons.Get("search", 15, Ui.Dim)); top.AddChild(find); find.TextChanged += t => { _find = t.Trim(); foreach (var c in _columns) Reset(c); };
         _add = Ui.Button("Add column", () => s.Settings.Change(x => x.Activity.Columns.Add(new ActivityColumn { Name = "New column" })), null, "plus"); top.AddChild(_add); var slide = new ScrollContainer { VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill }; AddChild(slide); slide.AddChild(_row); _row.SizeFlagsHorizontal = SizeFlags.ExpandFill; _row.AddThemeConstantOverride("separation", 8);
         s.Settings.Changed += Sync; Sync();
         _made = [Ui.Text, Ui.Dim, Ui.Good, Ui.Bad]; var good = Ui.Good; var gold = new Color("#ffd166"); var bad = Ui.Bad; var dim = Ui.Dim; var b = s.Bus;

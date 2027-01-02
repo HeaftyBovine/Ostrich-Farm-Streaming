@@ -305,7 +305,7 @@ public sealed partial class FarmScene : Node3D
         Light.Backdrop(behind); bool Near(Vector3 p) => p.Z > 9.35f; foreach (var x in GetChildren().OfType<Node3D>()) if (x is not DayLight) x.Visible = part == "land" && x.Visible && x != _water && x != _weather; foreach (var c in _clouds) c.Visible = false; _rotor.Visible = false;
         if (part == "cloud") { _clouds[0].Visible = true; _clouds[0].Position = new Vector3(0, 30, -60); _clouds[0].Scale = Vector3.One * 3.2f; }
         if (part != "front") return; foreach (var (id, m) in Objects) m.Visible = id.StartsWith("fence.front");
-        foreach (var g in _scatter.Select(s => s.Node).Append(_grass)) { g.Visible = true; var mm = g.Multimesh; for (int i = 0; i < mm.InstanceCount; i++) { var t = mm.GetInstanceTransform(i); if (!Near(t.Origin)) mm.SetInstanceTransform(i, t.Scaled(Vector3.One * 0.0001f)); } }
+        foreach (var g in _scatter.Select(s => s.Node).Append(_grass)) { if (g == null) continue; g.Visible = true; var mm = g.Multimesh; for (int i = 0; i < mm.InstanceCount; i++) { var t = mm.GetInstanceTransform(i); if (!Near(t.Origin)) mm.SetInstanceTransform(i, t.Scaled(Vector3.One * 0.0001f)); } }
     }
 
     public override void _Process(double delta)

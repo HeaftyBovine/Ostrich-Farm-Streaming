@@ -1,5 +1,34 @@
 # Progress report
 
+## Update: version 1.0.0, 1 January 2027
+
+The first public version.
+
+| Requested | Status |
+| --- | --- |
+| Optimize | Done and measured, see below |
+| Check systems and fringe cases | Done: a test that does thousands of random things with broken names, wild settings and sudden closings, and an endurance test. Six bugs found and fixed |
+| Glow up the control window | Implemented: settings in panels, a line under each page title, status in capsules, a marked menu entry, a short fade between pages |
+| Color variations to choose from | Implemented: eight themes and three ways to choose the accent color, under App and storage, Colors |
+| Welcome page with animation but without the simulation | Implemented: pictures in layers, with six ostriches on simple routes, clouds and the windmill between them. At rest while another window is in front |
+
+| Measured, work for the processor | rc.4 | 1.0.0 |
+| --- | --- | --- |
+| Moving 50 ostriches, per picture | 0.28 ms | 0.10 ms |
+| Moving 150 ostriches, per picture | 1.63 ms | 0.42 ms |
+| Everything, 50 ostriches | 1.01 ms | 0.71 ms |
+| Everything, 150 ostriches | 3.36 ms | 1.72 ms |
+| Memory thrown away per picture, 150 ostriches | 125 KB | 10.5 KB |
+| Opening the control window | 0.72 s | 0.16 s |
+
+Measured on the test computer without drawing. The load on a graphics card is not part of this.
+
+Bugs found: settings under Events, Social forgotten after a restart; two ostriches for one viewer who had waited in line; an ostrich lost when picked up with the preview hidden; a broken character in a name closing the app; one damaged setting keeping all others from being read; closing the farm while its walking area was being made.
+
+Checks: 321 automated tests and 103 checks of the acceptance run pass. They include every theme with five accent colors on every page. 72 changes of world and 24 openings of the farm in a row left memory where it was.
+
+Not tried yet: OBS itself, sounds in OBS, a whole stream from start to end, and an update from inside the app. The rc.4 log from the streaming PC shows a start without errors and a connection to Twitch.
+
 ## Update: version 1.0.0-rc.4, 1 January 2027
 
 | Requested | Status |
@@ -375,7 +404,7 @@ Frame rate here (2 fps) says nothing about a real graphics card. The higher simu
 
 ## Next
 
-1. First run on the streaming PC: start, frame rate, OBS, Twitch sign-in.
-1. Release 1.0 when the release candidate has survived a stream. Signing if it is given to others.
-2. A shared chat command registry with cooldowns and permissions.
-3. Phase 3: webcam in the scene, audio, OBS control.
+1. A whole stream with 1.0.0: OBS, sounds, frame rate.
+2. Signing the installer, so that Windows does not warn about it.
+3. A shared chat command registry with cooldowns and permissions.
+4. Phase 3: webcam in the scene, audio, OBS control.

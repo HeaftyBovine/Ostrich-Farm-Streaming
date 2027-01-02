@@ -32,6 +32,8 @@ public sealed partial class WelcomeFarm : Control
         // While the farm is open, nothing of this is kept.
         VisibilityChanged += () => { if (!IsVisibleInTree()) Drop(); };
     }
+    /// <summary>For the test: whether ostriches are there, and where everything stands right now.</summary>
+    public bool Alive => _live; public string Moment => !_live ? "" : string.Join(" ", _others.Select(a => $"{a.Position.X:0.000},{a.Position.Z:0.000}").Append($"{_rotor!.Rotation.Z:0.000}"));
     private void Drop()
     {
         foreach (var n in new Node?[] { _backShown, _frontShown, _back, _front }) n?.QueueFree(); (_backShown, _frontShown, _back, _front, _rotor, _star) = (null, null, null, null, null, null); _others.Clear(); (_model, _look, _assets, _items, _profiles) = (null!, null!, null!, null!, null!); (_live, _made, _start, _settled) = (false, 0, 0.4, 0);
@@ -75,7 +77,9 @@ public sealed partial class WelcomeFarm : Control
     public override void _Process(double delta)
     {
         if (DisplayServer.GetName() == "headless" || !IsVisibleInTree()) return; bool move = _wanted(), on = GetWindow().Mode != Window.ModeEnum.Minimized && (_settled < 1 || move && GetWindow().HasFocus()); var mode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-        foreach (var v in new[] { _back, _front }) if (v != null && v.RenderTargetUpdateMode != mode) v.RenderTargetUpdateMode = mode; if (!on) return;
+        foreach (var v in new[] { _back, _front }) if (v != null && v.RenderTargetUpdateMode != mode) v.RenderTargetUpdateMode = mode;
+        // Smooth while it is looked at. Otherwise the app rests, see Main.Rest.
+        int rate = on && move ? 60 : 25; if (Engine.MaxFps != rate) { Engine.MaxFps = rate; OS.LowProcessorUsageModeSleepUsec = rate == 60 ? 6900 : 40000; } if (!on) return;
         float dt = (float)Math.Min(delta, 0.1); if (move) _clouds.Drift(dt); if (!_live) { if ((_start -= delta) < 0) Make(); return; }
         // Without movement everybody is still there, just standing still.
         if (_settled < 1) { _settled += delta; if (!move && _settled > 0.1) return; }

@@ -64,6 +64,9 @@ public sealed class OstrichProfile
     public required string ViewerId { get; init; }
     public required string DisplayName { get; set; }
     public required Appearance Appearance { get; set; }
+    private string? _borrowed, _over;
+    /// <summary>A look for the time being. It is gone as soon as the ostrich gets another one, and is not saved.</summary>
+    public string? Borrowed { get => Appearance.Style == _over ? _borrowed : null; set => (_borrowed, _over) = (value, Appearance.Style); }
     public required ValueSet<Trait> Personality { get; init; }
     public OstrichStats Stats { get; init; } = new();
     public PlateCollection Plates { get; init; } = new();

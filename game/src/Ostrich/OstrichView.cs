@@ -71,7 +71,7 @@ public partial class OstrichFigure : Node3D
         var w = Profile.Wardrobe; _wardrobeVersion = w.Version;
         foreach (var m in _worn.Values) m.QueueFree();
         _worn.Clear(); float top = 2.95f;
-        foreach (var (slot, id) in w.Worn)
+        foreach (var (slot, id) in w.Shown)
         {
             if (_catalog.Get(id) is not { } item || _assets.Cosmetic(item.ModelName) is not { } c) continue;
             var m = new MeshInstance3D

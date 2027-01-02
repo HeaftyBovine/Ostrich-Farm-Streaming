@@ -32,7 +32,7 @@ public sealed class SocialLife
 
     private void OnChat(ViewerChatted e)
     {
-        string raw = e.Text.TrimStart(); if (raw.StartsWith('!') || LurkCommand.Is(raw)) return; var c = _settings.Social; string id = e.Viewer.UserId, me = _settings.Twitch.OwnListed; var ignored = _settings.Twitch.IgnoredChatters.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        string raw = e.Text.TrimStart(); if (raw.StartsWith('!') || LurkCommand.Is(raw) || OwnerCommands.Is(raw)) return; var c = _settings.Social; string id = e.Viewer.UserId, me = _settings.Twitch.OwnListed; var ignored = _settings.Twitch.IgnoredChatters.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         // Another chatter, by account or by the name on the farm. Talking to the streamer is no reason to walk over to somebody.
         var others = new List<string>();
         foreach (var m in Mentions.In(e).Take(MostMentions))

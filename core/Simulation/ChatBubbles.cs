@@ -23,10 +23,10 @@ public sealed class ChatBubbles
         {
             var c = _settings.Chat; if (!c.Background && !c.Fence) return;
             // Commands are for programs, not for the audience.
-            string raw = e.Text.TrimStart(); if (raw.StartsWith('!') || LurkCommand.Is(raw)) { _lines.Remove(e.Viewer.UserId); return; }
+            string raw = e.Text.TrimStart(); if (raw.StartsWith('!') || LurkCommand.Is(raw) || OwnerCommands.Is(raw)) { _lines.Remove(e.Viewer.UserId); return; }
             if (_sim.Get(e.Viewer.UserId) is not { } o) return; bool toMe = Mentions.Of(e, _settings.Twitch.OwnListed), up = o.Id == _shows.OnStage || o.Id == _roof?.Holder;
             // What is not meant for the streamer does not push aside what is.
-            if (c.OnlyToMe && !toMe && !up) return; var said = Said.From(e.Parts, raw, c.Length, _settings.Events.BlockedWords, c.Emotes); if (said.Text == "") return;
+            if (c.OnlyToMe && !toMe && !up) return; var said = Said.From(e.Parts, raw, c.Length, _settings.Events.Blocked, c.Emotes); if (said.Text == "") return;
             var line = _lines[o.Id] = new Line(o.Id, e.MessageId, said, _sim.Time, toMe); if (c.History && c.Fence && o.Id == _shows.OnStage) { Turn(); _stack.Add(line); }
         });
         // What a moderator removes must not stay on the stream.

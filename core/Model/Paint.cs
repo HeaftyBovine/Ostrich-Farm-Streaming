@@ -64,6 +64,7 @@ public static class Paint
         if (W("taller")) { b = b with { HeightScale = b.HeightScale + 0.07f }; said.Add("taller"); } else if (W("shorter")) { b = b with { HeightScale = b.HeightScale - 0.07f }; said.Add("shorter"); } else if (W("tall")) { b = b with { HeightScale = Highest }; said.Add("tall"); } else if (W("short")) { b = b with { HeightScale = Lowest }; said.Add("short"); }
         return said.Count == 0 ? null : (Fit(b), string.Join(" and ", said));
     }
+    public static Appearance Tall(Appearance a, float height) => Fit(a with { HeightScale = height });
     private static Appearance Fit(Appearance a) => a with { BodyScale = MathF.Round(Math.Clamp(a.BodyScale, Smallest, Largest), 2), HeightScale = MathF.Round(Math.Clamp(a.HeightScale, Lowest, Highest), 2) };
 
     /// <summary>Everything a built reward changes.</summary>

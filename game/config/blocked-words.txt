@@ -1,0 +1,67 @@
+# Words that Ostrich Farm replaces with stars in bubbles, alerts and the activity list.
+#
+# Twitch does not publish the list behind its own filter. These are the slurs and calls to violence that its rules against
+# hateful conduct forbid in every context. Ordinary swearing is allowed on Twitch and is not in here.
+#
+# One word or phrase per line. Capitals do not matter, and neither do repeated letters, 3 for e, 0 for o, @ for a or dots in between.
+# Only whole words count, with or without an s at the end. A star at the end also catches everything that begins that way.
+# A line that begins with # is skipped. Save the file and the app reads it again by itself.
+
+# ---- Slurs ----
+beaner
+chink
+darkie
+fag
+faggot*
+gook
+honkey
+jigaboo*
+jiggaboo*
+junglebunny
+kike
+nigga*
+nigger*
+nignog
+paki
+pickaninny*
+porchmonkey
+raghead
+retard*
+sandnigger
+shemale
+slanteye
+spic
+spick
+towelhead
+trannie
+tranny
+wetback
+zipperhead
+white power
+sieg heil
+heil hitler
+ching chong
+camel jockey
+jungle bunny
+porch monkey
+nig nog
+
+# ---- Telling somebody to harm themselves ----
+kill yourself
+kill urself
+kys
+go hang yourself
+neck yourself
+
+# ---- Words that also have an innocent meaning, or that Twitch only forbids as an insult ----
+# Take away the # in front to block one of them as well.
+# coon
+# dyke
+# poof
+# negro
+# swastika
+# honky
+# slant
+# simp
+# incel
+# virgin

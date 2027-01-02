@@ -1,5 +1,22 @@
 # Update log
 
+## 1.1.0, 2 January 2027
+
+### New
+- The bottom overlay is a picture of its own. The ostriches use the whole width at every size, and very small ones have a huge field to run on. Nothing in it changes the farm any more.
+- Sizes for everything in the bottom overlay: ostriches, the one on the fence, fence, names, bubbles and messages on the fence. With a small preview, under Overlays.
+- Chat commands for you: give or lend cosmetics, nameplates and looks, set size, height and color, and move the camera. For example "!give @name hat beanie" or "!scene top down". All of them are under Redeems, Commands.
+- A list of slurs that are replaced with stars, as a text file you can open and change. Your own quick list stays. See Events, Bubbles.
+- Thin lines in the overlay editor help to align parts. They are never part of the alert.
+- The card in an empty farm shows the version, looks for updates, shows whether you are live, and opens the change notes.
+
+### Changed
+- The card in an empty farm can be closed, and goes by itself when the first ostrich arrives.
+- "Bottom overlay" is no longer a camera. To see it in the broadcast window, switch it on under Overlays, Bottom overlay.
+
+### Fixed
+- The update log was hard to read with the theme Daylight.
+
 ## 1.0.0, 1 January 2027
 
 The first public version of Ostrich Farm.

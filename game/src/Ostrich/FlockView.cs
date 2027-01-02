@@ -51,7 +51,7 @@ public sealed partial class FlockView : Node3D
     }
 
     /// <summary>The look of its own, if this viewer has one, otherwise the one for everybody.</summary>
-    public OstrichLook LookOf(Core.Model.OstrichProfile p) => _styles.For(p.Appearance.Style is { } own && (own == OstrichStyles.Mixed || Array.Exists(OstrichStyles.All, s => s.Id == own)) ? own : _settings.Current.Graphics.OstrichStyle, p.ViewerId);
+    public OstrichLook LookOf(Core.Model.OstrichProfile p) => _styles.For((p.Borrowed ?? p.Appearance.Style) is { } own && (own == OstrichStyles.Mixed || Array.Exists(OstrichStyles.All, s => s.Id == own)) ? own : _settings.Current.Graphics.OstrichStyle, p.ViewerId);
     private void Restyle() { foreach (var v in _views.Values) v.SetLook(LookOf(v.Profile)); }
 
     private void Add(string id)

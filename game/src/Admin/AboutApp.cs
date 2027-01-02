@@ -16,7 +16,7 @@ public sealed partial class Sheet : ColorRect
     }
     private void Build(string title, Control content)
     {
-        var mid = new CenterContainer { MouseFilter = MouseFilterEnum.Pass }; mid.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); AddChild(mid); var box = new PanelContainer(); var look = new StyleBoxFlat { BgColor = new Color("#22292a"), ContentMarginLeft = 26, ContentMarginRight = 26, ContentMarginTop = 20, ContentMarginBottom = 24 }; look.SetCornerRadiusAll(10); box.AddThemeStyleboxOverride("panel", look); mid.AddChild(box);
+        var mid = new CenterContainer { MouseFilter = MouseFilterEnum.Pass }; mid.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); AddChild(mid); var box = new PanelContainer(); var look = new StyleBoxFlat { BgColor = Ui.Panel, ContentMarginLeft = 26, ContentMarginRight = 26, ContentMarginTop = 20, ContentMarginBottom = 24 }; look.SetCornerRadiusAll(10); box.AddThemeStyleboxOverride("panel", look); mid.AddChild(box);
         var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", 12); box.AddChild(v); var head = new HBoxContainer(); v.AddChild(head); var h = Ui.Heading(title, 26); h.SizeFlagsHorizontal = SizeFlags.ExpandFill; head.AddChild(h); var close = Ui.Button("", Close, "Close", "close", "FlatButton"); head.AddChild(close); v.AddChild(content); content.SizeFlagsVertical = SizeFlags.ExpandFill;
         void Fit() => v.CustomMinimumSize = new Vector2(Math.Min(720, Size.X - 100), Math.Min(content is LogView ? 640 : 0, Size.Y - 110)); Resized += Fit; Fit(); GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Close(); }; close.GrabFocus();
     }

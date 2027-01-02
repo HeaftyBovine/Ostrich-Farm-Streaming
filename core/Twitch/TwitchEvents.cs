@@ -39,6 +39,7 @@ public static class TwitchEvents
             {
                 // In a shared chat the message may come from somebody else's viewer.
                 string source = S(e, "source_broadcaster_user_id"); if (source != "" && source != S(e, "broadcaster_user_id") && !settings.SharedChat) yield break;
+                string first = S(O(e, "message"), "text").TrimStart(); if (first.StartsWith('/') || first.StartsWith('!')) yield return new ChatCommand(S(e, "message_id"), Who(e, "chatter_"), S(e, "chatter_user_login"), first, EventOrigin.Twitch) { Parts = Parts(O(e, "message")) };
                 if (settings.IgnoredChatters.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(S(e, "chatter_user_login"), StringComparer.OrdinalIgnoreCase)) yield break;
                 var v = Who(e, "chatter_"); if (v.UserId == "") yield break;
                 yield return new ViewerChatted(S(e, "message_id") is { Length: > 0 } m ? m : id, v, S(O(e, "message"), "text"), EventOrigin.Twitch) { Roles = Roles(O(e, "badges")), Parts = Parts(O(e, "message")) };

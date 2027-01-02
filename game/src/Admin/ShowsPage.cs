@@ -1,3 +1,4 @@
+using OstrichFarm.Core.Simulation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,7 +58,9 @@ public sealed partial class ShowsPage : Page
         // The list is only readable while it is being edited, so it can be open on stream.
         words.FocusEntered += () => { words.Secret = false; count.Text = "Separate words with commas. They disappear again when you click elsewhere."; }; words.FocusExited += () => { words.Secret = true; Refresh(); };
         OnRefresh(() => { if (words.HasFocus()) return; words.Text = E().BlockedWords; int n = E().BlockedWords.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length; count.Text = n == 0 ? "None yet. Click the field to add words." : $"{n} {(n == 1 ? "word is" : "words are")} blocked. Click the field to see or change them."; });
-        Note("They are replaced with stars in bubbles, alerts and the activity list.");
+        var file = Main.Instance!.Words; Toggle("Also block the words in the list file", () => E().WordList, v => S.Settings.Change(s => s.Events.WordList = v), "Slurs that Twitch's rules forbid. Twitch keeps its own list secret, so this one cannot be the same."); var about = Add(Ui.Note("")); OnLive(() => about.Text = file.Problem != "" ? file.Problem : $"{SpeechText.List.Count} entries. Changes count as soon as the file is saved.");
+        Buttons(("Open the list", file.Open), ("Open folder", () => Ui.ShowFolder(file.Path)), ("Original list", () => { try { file.Restore(); } catch (Exception x) when (x is System.IO.IOException or UnauthorizedAccessException) { about.Text = x.Message; } }));
+        Note("Words from both are replaced with stars in bubbles, alerts and the activity list.");
     }
 
     private SocialSettings F() => S.Settings.Current.Social;

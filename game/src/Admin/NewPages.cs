@@ -18,7 +18,17 @@ public sealed partial class RewardsPage : Page
     public override string Title => "Redeems"; public override string About => "What viewers can get for channel points";
     private static readonly (RewardKind Kind, string Name)[] Kinds = [(RewardKind.ChooseItem, "An item the viewer types"), (RewardKind.RandomItem, "A random new item"), (RewardKind.Item, "One certain item"), (RewardKind.Nameplate, "A nameplate"), (RewardKind.Fence, "Jump on the fence"), (RewardKind.Roof, "Climb the barn"), (RewardKind.World, "Change the world"), (RewardKind.Look, "A look for their ostrich"), (RewardKind.Color, "New colors"), (RewardKind.Size, "A new size"), (RewardKind.Build, "A look I build myself"), (RewardKind.Behavior, "Do something")];
     private Reward? _edit; private Action _showEditor = () => { };
-    protected override void Build() => Parts(_ => true, ("Rewards", List), ("Looks", Looks), ("Items", Items), ("Test", Test)); public const int TestPart = 3;
+    protected override void Build() => Parts(_ => true, ("Rewards", List), ("Looks", Looks), ("Items", Items), ("Commands", Commands), ("Test", Test)); public const int TestPart = 4;
+
+    /// <summary>What the streamer can write in chat.</summary>
+    private void Commands()
+    {
+        Section("Commands in chat"); Core.Config.CommandSettings C() => S.Settings.Current.Commands; Toggle("Commands for me", () => C().Enabled, v => S.Settings.Change(s => s.Commands.Enabled = v), "They work for the Twitch account that is signed in here, and for nobody else in your chat.");
+        Toggle("Also for TooManyHooks", () => C().Developer, v => S.Settings.Change(s => s.Commands.Developer = v), "The Twitch account of the person who made this app. Only these commands, nothing else.");
+        Note("Write them with ! or /. Twitch keeps most messages that begin with / to itself and says \"Unrecognized command\". Then use ! instead.");
+        foreach (var (title, lines) in new[] { ("Unlock", "!give @name hat beanie\n!hat beanie   (for yourself)"), ("Put on for now, without unlocking", "!equip @name look skeleton\n!equip name slime raid\nIt is gone when something else takes its place, or when the app closes."), ("Size, height and color", "!set @name size 100%\n!size 80%\n!height 110%\n!set @name color turquoise"), ("Camera", "!scene overview\n!scene barn yard") }) { Section(title); var n = Add(Ui.Note(lines)); n.AddThemeColorOverride("font_color", Ui.Text); }
+        Section("Types"); Note("hat, glasses, neck, back, name (nameplate), look, size, height, color. \"none\" takes something off. Size goes from 70% to 140%, height from 80% to 120%. What a command did is in the activity list.");
+    }
     private LineEdit _who = null!; public override bool Takes(string viewerId, string name) { if (_edit != null && Part == 0) return true; if (Part != TestPart) return false; _who.Text = name; return true; }
 
     private string Gives(Reward r)

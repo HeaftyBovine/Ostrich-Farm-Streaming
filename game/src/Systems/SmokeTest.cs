@@ -75,6 +75,14 @@ public sealed partial class SmokeTest : Node
         var two = sim.Flock.Where(o => !o.Leaving).Take(3).ToList(); _s.Flock.Select(null); var tools = admin.OpenPage("Developer tools"); tools.OpenPart(DeveloperPage.EventsPart); _s.Flock.Select(two[0].Id); bool stays = admin.Showing == tools && tools.FindChildren("*", "LineEdit", true, false).OfType<LineEdit>().Any(l => l.IsVisibleInTree() && l.Text == two[0].Profile.DisplayName);
         admin.OpenPage("Dashboard"); _s.Flock.Select(two[1].Id); bool leads = admin.Showing == admin.Ostriches; admin.OpenPage("Developer tools").OpenPart(DeveloperPage.EventsPart); admin.ShowOstrich(two[2].Id); Check("A click on an ostrich helps the open page, or leads to Ostriches", stays && leads && admin.Showing == admin.Ostriches, $"stays {stays}, leads {leads}"); _s.Flock.Select(null);
 
+        Check("The card of an empty farm is there at first and goes with the first ostrich", _start.First && !_start.Panel!.StartCard, $"first {_start.First}, now {_start.Panel!.StartCard}, {_s.Simulation.Flock.Count} here, same {_start.Panel == _app.Admin}");
+        // Commands of the streamer, the way Twitch sends them. Nobody else has any.
+        {
+            var pal = _s.Simulation.Flock.First(o => !o.Leaving); void Chat(string text, string login) => _s.Bus.Post(new Core.Events.ChatCommand(Guid.NewGuid().ToString(), new("smoke:" + login, login), login, text, Core.Events.EventOrigin.Simulated)); var eye = _s.Camera.Capture("x");
+            Chat($"!equip @{pal.Profile.DisplayName} look gold", "toomanyhooks"); Chat($"!equip @{pal.Profile.DisplayName} hat crown", "toomanyhooks"); Chat("!scene top down", "toomanyhooks"); Chat($"!set @{pal.Profile.DisplayName} size 140%", "somebody"); await Wait(2.5); bool right = pal.Profile.Borrowed == "gold" && _s.Flock.LookOf(pal.Profile) == _s.Flock.Styles.Get("gold") && pal.Profile.Wardrobe.Shown.Values.Contains("crown") && !pal.Profile.Wardrobe.Owns("crown") && _s.Camera.Camera.Position.Y > 30 && pal.Profile.Appearance.BodyScale < 1.4f;
+            Check("Chat commands work for the streamer and for nobody else", right, $"{pal.Profile.Borrowed}, {_s.Camera.Camera.Position.Y:0} m"); pal.Profile.Borrowed = null; pal.Profile.Wardrobe.TakeOff(CosmeticSlot.Hat); _s.Camera.Apply(eye, false);
+            var words = _app.Words; File.WriteAllText(words.Path, "# mine\nplatypus\n"); await Until(() => Core.Simulation.SpeechText.List.Count == 1, 10); bool mine = Core.Simulation.SpeechText.Clean("a platypus", 50, _s.Settings.Current.Events.Blocked) == "a ********"; words.Restore(); Check("The word list is a file that can be changed", mine && Core.Simulation.SpeechText.List.Count > 30, words.Path);
+        }
         // Every theme with every page: readable, and everything can be reached. Settings bring the theme back after a restart.
         var pale = new List<string>(); foreach (var k in Admin.Skin.All) foreach (string accent in new[] { Admin.Skin.FromWorld, Admin.Skin.FromTheme, "#ffff00", "#101010", "rubbish" })
         {
@@ -118,11 +126,19 @@ public sealed partial class SmokeTest : Node
         Check("Nothing went wrong on the way", GameLog.Snapshot().Count(e => e.Level == LogLevel.Error) == log);
     }
 
+    private (bool First, AdminPanel? Panel) _start;
     private async Task Steps()
     {
         double limit = double.Parse(Args.Value("seconds") ?? "40", System.Globalization.CultureInfo.InvariantCulture); bool pictures = DisplayServer.GetName() != "headless";
         if (Args.Value("size")?.Split('x') is [var sw, var sh]) _s.Settings.Change(s => (s.Broadcast.Width, s.Broadcast.Height) = (int.Parse(sw), int.Parse(sh)));
+        if (Args.Value("pictures-only") == "start")
+        {
+            var desk = _app.Admin!; await Wait(1); Shot("st-card", GetViewport()); _s.Settings.Change(s => s.Look.Theme = "daylight"); desk.ShowLog(); await Wait(0.5); Shot("st-log", GetViewport()); foreach (var x in desk.GetChildren().OfType<Sheet>()) x.QueueFree(); _s.Settings.Change(s => s.Look.Theme = "charcoal"); desk.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft); desk.Size = new Vector2(1080, 480); await Wait(1); Shot("st-small", GetViewport()); desk.Size = GetWindow().Size;
+            _s.Audience.AddViewers(3); await Wait(1); desk.OpenPage("Redeems").OpenPart(3); await Wait(0.5); Shot("st-commands", GetViewport()); var events = desk.OpenPage("Events"); events.OpenPart(2); await Wait(0.3); if (events.Entries.FirstOrDefault(e => e.Name.StartsWith("Blocked")) is { } hit) events.Find(hit); await Wait(0.5); Shot("st-words", GetViewport());
+            var ed = ((OverlaysPage)desk.OpenPage("Overlays")).Show("sub", true); await Wait(2); Shot("st-guides", ed); return;
+        }
         if (Args.Has("pictures-only")) { await Tour(); return; }
+        var start = _app.Admin!; await Wait(0.5); bool first = _s.Simulation.Flock.Count > 0 || start.StartCard;
         for (int i = 0; i < 100 && !_s.Scene.Navigation.IsReady; i++) await Wait(0.1);
         Check("Navigation mesh is baked", _s.Scene.Navigation.IsReady, $"{_s.Scene.Navigation.Mesh?.GetPolygonCount()} polygons, {_s.Scene.Navigation.LastBakeMs:0} ms");
         Check("All models load", _s.Assets.Missing.Count == 0, string.Join(",", _s.Assets.Missing));
@@ -132,6 +148,7 @@ public sealed partial class SmokeTest : Node
         var outside = new System.Numerics.Vector3(0, 0, -12.4f); Check("Fences separate inside from outside", !_s.Scene.Navigation.TryFindPath(new(0, 0, -9.8f), outside, path) || Length(path) > 20, $"path length {Length(path):0} m");
 
         _s.Settings.Change(s => s.Events.GateCamera = false); // arrivals would move the camera under the picture tests
+        _start = (first, start);
         int known = _s.Database.ViewerCount(); var saved = known > 0 ? _s.Database.Find("sim:0003") : null; string? feather = saved?.Appearance.Feather; int visits = saved?.Stats.Visits ?? 0;
         _s.Audience.ReturningViewers(50); await Wait(1);
         Check("50 simulated viewers spawn 50 ostriches", _s.Simulation.Flock.Count == 50 && _s.Flock.Views.Count == 50, $"{_s.Simulation.Flock.Count}");
@@ -375,7 +392,7 @@ public sealed partial class SmokeTest : Node
         var page = (OverlaysPage)_app.Admin!.OpenPage("Overlays"); await Wait(0.5); Shot("ui-alerts", GetViewport()); var ed = page.Show("sub", true); await Wait(1.5); Shot("ui-alert-edit", GetViewport()); Shot("ui-layout", ed); ed.Part = "head"; await Wait(0.5); Shot("ui-layout-head", ed); await Wait(2);
     }
 
-    private static readonly (string Page, int Parts)[] PageParts = [("Worlds", 5), ("Events", 6), ("Graphics", 3), ("Twitch and OBS", 4), ("App and storage", 1), ("Developer tools", 4), ("Scenes", 1), ("Dashboard", 1), ("Redeems", 4), ("Overlays", 1), ("Ostriches", 5), ("Feedback", 1)];
+    private static readonly (string Page, int Parts)[] PageParts = [("Worlds", 5), ("Events", 6), ("Graphics", 3), ("Twitch and OBS", 4), ("App and storage", 1), ("Developer tools", 4), ("Scenes", 1), ("Dashboard", 1), ("Redeems", 5), ("Overlays", 1), ("Ostriches", 5), ("Feedback", 1)];
     /// <summary>--pictures-only=pages: every page and part of the control window.</summary>
     private async Task Pages()
     {

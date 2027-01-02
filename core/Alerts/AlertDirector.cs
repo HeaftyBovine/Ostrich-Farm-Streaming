@@ -72,7 +72,7 @@ public sealed class AlertDirector
 
     public AlertDirector(EventBus bus, AlertBook book, Func<GameSettings> settings, Func<string, string?> rewardTitle, int seed = 0)
     {
-        (_book, _settings, _rng) = (book, settings, new Random(seed)); int Len() => settings().Events.MessageLength; string Bad() => settings().Events.BlockedWords;
+        (_book, _settings, _rng) = (book, settings, new Random(seed)); int Len() => settings().Events.MessageLength; string Bad() => settings().Events.Blocked;
         // People who follow, leave and follow again get one alert per session.
         bus.Subscribe<FollowReceived>(e => { if (_followed.Add(e.Viewer.UserId) || e.Origin != EventOrigin.Twitch) Offer(AlertFacts.Simple(AlertKind.Follow, e.Viewer)); });
         bus.Subscribe<SubscriptionReceived>(e => Offer(AlertFacts.Of(e, Len(), Bad()))); bus.Subscribe<AnonymousGift>(e => Offer(AlertFacts.Of(new SubscriptionReceived(e.EventId, new ViewerRef("", "Somebody"), SubscriptionKind.Gift, e.Count, "", e.Origin) { Tier = e.Tier, Recipient = e.Recipient }, 0, "")));

@@ -26,7 +26,7 @@ public sealed partial class LayoutEditor : Window
         var m = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; foreach (var x in new[] { "left", "right", "top", "bottom" }) m.AddThemeConstantOverride("margin_" + x, 16); root.AddChild(m); var left = new VBoxContainer(); left.AddThemeConstantOverride("separation", 10); m.AddChild(left);
         var top = new HBoxContainer(); top.AddThemeConstantOverride("separation", 10); left.AddChild(top); _title = new OptionButton { FitToLongestItem = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = "The alert you are changing. Choose another one here." }; _title.AddThemeFontOverride("font", Ui.BoldFont); _title.AddThemeFontSizeOverride("font_size", 18); _title.ItemSelected += i => { string id = H.Book.All[(int)i].Id; Edit(id); Switched?.Invoke(id); }; top.AddChild(_title);
         top.AddChild(Ui.Label("Stays for")); var (stay, again) = AlertForms.Duration(() => H.Book.Get(_id), a => { if (_syncing) return; Remember(); H.Book.Save(a); }); stay.CustomMinimumSize = new Vector2(110, 0); top.AddChild(stay); _sync.Add(again); _live = new CheckButton { Text = "Show in the overlay window", TooltipText = "The alert stays there while you edit it. Real alerts wait." }; _live.Toggled += _ => Hold(); top.AddChild(_live);
-        var tabs = new HBoxContainer(); tabs.AddThemeConstantOverride("separation", 3); left.AddChild(tabs); foreach (var (p, name) in Tabs) { var b = Ui.Button(name, () => Part = p, null, null, "TabOff"); tabs.AddChild(b); _tabs[p] = b; } tabs.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); tabs.AddChild(Ui.Button("Undo", Undo, "Ctrl + Z"));
+        var tabs = new HBoxContainer(); tabs.AddThemeConstantOverride("separation", 3); left.AddChild(tabs); foreach (var (p, name) in Tabs) { var b = Ui.Button(name, () => Part = p, null, null, "TabOff"); tabs.AddChild(b); _tabs[p] = b; } tabs.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); var lines = new CheckButton { Text = "Guides", ButtonPressed = s.Settings.Current.Layout.Guides, TooltipText = "Thin lines at the quarters and the middle. Parts catch on them. They are never part of the alert." }; lines.Toggled += on => { s.Settings.Change(x => x.Layout.Guides = on); _canvas.Redraw(); }; tabs.AddChild(lines); tabs.AddChild(Ui.Button("Undo", Undo, "Ctrl + Z"));
         var frame = new AspectRatioContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, StretchMode = AspectRatioContainer.StretchModeEnum.Fit }; left.AddChild(frame); void Shape() { var a = s.Settings.Current.Alerts; frame.Ratio = a.Width / (float)a.Height; } Shape(); s.Settings.Changed += Shape; _canvas = new Canvas(this); frame.AddChild(_canvas);
         var hint = Ui.Note("Drag a part to move it and pull a corner to resize it. Arrow keys move it in small steps, with Shift in larger ones."); left.AddChild(hint); var bottom = new HBoxContainer(); left.AddChild(bottom); bottom.AddChild(Ui.Button("Play", () => { _live.ButtonPressed = false; H.Director.Test(A, Facts); }, "Shows it with sound in the overlay window", "play")); bottom.AddChild(Ui.Button("Use this layout for all alerts", () => { Remember(); H.Book.CopyLayout(A); }, "Places, letters, colors and capsules. Every alert keeps its own text.")); bottom.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); bottom.AddChild(Ui.Button("Done", Finish, null, null, "PrimaryButton"));
         var right = new PanelContainer { CustomMinimumSize = new Vector2(400, 0) }; root.AddChild(right); var scroll = _scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; right.AddChild(scroll); var pad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; pad.AddThemeConstantOverride("margin_right", 14); scroll.AddChild(pad); _side = new VBoxContainer(); _side.AddThemeConstantOverride("separation", 8); pad.AddChild(_side); Properties();
@@ -120,7 +120,7 @@ public sealed partial class LayoutEditor : Window
         var chips = new HFlowContainer(); chips.AddThemeConstantOverride("h_separation", 5); chips.AddThemeConstantOverride("v_separation", 5); host.AddChild(chips); string shown = ""; _sync.Add(() => { string now = A.Kind.ToString(); if (now == shown) return; shown = now; foreach (var c in chips.GetChildren()) { chips.RemoveChild(c); c.QueueFree(); } foreach (var w in AlertFacts.WordsOf(A.Kind)) { var b = Ui.Button("{" + w + "}", () => _text.Type("{" + w + "}"), "Is replaced by the real " + w + ". A line without a value is left out.", null, "Chip"); b.FocusMode = Control.FocusModeEnum.None; chips.AddChild(b); } });
         row("Outline", num("outline", 0, 40, 1, () => B.Outline, v => Change("outline", b => b with { Outline = v }))); row("Outline color", col("outlineColor", () => B.OutlineColor, c => Change("outlineColor", b => b with { OutlineColor = c })));
     }
-    private string _next = "text";
+    private string _next = "text"; private bool _guides => _s.Settings.Current.Layout.Guides;
 
     private void Shapes(Action<string> head, Func<string, Control, Control> row, Func<string, Func<bool>, Action<bool>, CheckButton> turn, Func<string, double, double, double, Func<double>, Func<AlertBox, float, AlertBox>, SpinBox> num, Func<string, Func<string>, Action<string>, ColorPickerButton> col)
     {
@@ -179,6 +179,7 @@ public sealed partial class LayoutEditor : Window
             if (m.IsFile) { string end = Path.GetExtension(m.Source).ToLowerInvariant(); if (end is ".png" or ".jpg" or ".jpeg" or ".webp") img = Image.LoadFromFile(m.Source); else if (end == ".svg") { img = new Image(); if (img.LoadSvgFromString(File.ReadAllText(m.Source), 2) != Error.Ok) img = null; } } if (_pictures.Count > 40) _pictures.Clear();
             return _pictures[source] = img != null && !img.IsEmpty() ? ImageTexture.CreateFromImage(img) : null;
         }
+        public void Redraw() => _over.QueueRedraw();
         public Rect2 Place(AlertBox b) => new(b.X * Size.X, b.Y * Size.Y, b.W * Size.X, b.H * Size.Y);
         private float K => Size.X / _e._s.Settings.Current.Alerts.Width;
 
@@ -222,7 +223,7 @@ public sealed partial class LayoutEditor : Window
         /// <summary>Catches the middle, the edges and a small margin. Alt switches it off.</summary>
         private float Snap(float at, float length, int axis, float pixels, bool off)
         {
-            if (off) return at; float near = 7 / pixels; foreach (var line in new[] { 0.5f, 0, 1, 0.05f, 0.95f }) foreach (var mine in new[] { length / 2, 0, length }) if (Math.Abs(at + mine - line) < near) { if (axis == 0) _guide.X = line; else _guide.Y = line; return line - mine; } return at;
+            if (off) return at; float near = 7 / pixels; foreach (var line in _e._guides ? [0.5f, 0.25f, 0.75f, 0, 1, 0.05f, 0.95f] : new[] { 0.5f, 0, 1, 0.05f, 0.95f }) foreach (var mine in new[] { length / 2, 0, length }) if (Math.Abs(at + mine - line) < near) { if (axis == 0) _guide.X = line; else _guide.Y = line; return line - mine; } return at;
         }
 
         /// <summary>One text in its capsule, broken into lines and shrunk like on the page.</summary>
@@ -246,6 +247,8 @@ public sealed partial class LayoutEditor : Window
         {
             public override void _Draw()
             {
+                // Lines to align with: quarters and the middle. They exist only in this window, never in the alert itself.
+                if (c._e._guides) foreach (float q in new[] { .25f, .5f, .75f }) { float x = MathF.Round(q * Size.X) + .5f, y = MathF.Round(q * Size.Y) + .5f; DrawLine(new(x, 0), new(x, Size.Y), new Color(0, 0, 0, .16f), 3); DrawLine(new(0, y), new(Size.X, y), new Color(0, 0, 0, .16f), 3); DrawLine(new(x, 0), new(x, Size.Y), new Color(1, 1, 1, .24f), 1); DrawLine(new(0, y), new(Size.X, y), new Color(1, 1, 1, .24f), 1); }
                 if (c._guide.X >= 0) DrawLine(new(c._guide.X * Size.X, 0), new(c._guide.X * Size.X, Size.Y), Ui.Accent); if (c._guide.Y >= 0) DrawLine(new(0, c._guide.Y * Size.Y), new(Size.X, c._guide.Y * Size.Y), Ui.Accent);
                 foreach (var p in Alert.Parts) if (p != c._e._part && c._parts[p].Visible) DrawRect(c.Place(c._e.A[p]), new Color(1, 1, 1, .28f), false, 1); var r = c.Place(c._e.B); DrawRect(r, Ui.Accent, false, 2); foreach (var k in c.Corners(r)) { DrawCircle(k, Handle * .72f, Ui.Bg); DrawCircle(k, Handle * .5f, Ui.Accent); }
             }

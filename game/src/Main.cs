@@ -33,7 +33,7 @@ public sealed partial class Main : Node
     public WelcomeScreen? Welcome => _welcome;
     /// <summary>The parts of the open farm, or null on the welcome screen.</summary>
     public Services? Farm => _s;
-    public static Main? Instance { get; private set; } public OstrichFarm.Core.App.UpdateCheck Updates { get; private set; } = null!;
+    public static Main? Instance { get; private set; } public WordFile Words { get; private set; } = null!; public OstrichFarm.Core.App.UpdateCheck Updates { get; private set; } = null!;
     /// <summary>Starts the downloaded installer and makes room for it. Returns what went wrong.</summary>
     public string? Install(string setup) { try { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(setup) { UseShellExecute = true }); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { return $"The installer did not start. {e.Message}"; } Shutdown(0); return null; }
     public void Drive(bool on) => _admin?.Drive(on);
@@ -78,7 +78,7 @@ public sealed partial class Main : Node
 
         Diagnostics.Step("Configuration"); var db = new Database(dbPath, m => GameLog.Info("Database", m)); if (db.RecoveryNote != null) GameLog.Warn("Database", db.RecoveryNote);
         var settings = new SettingsService(db, ReadConfig("settings.default.json")); db.BackupsToKeep = settings.Current.Storage.BackupsToKeep; settings.Changed += () => db.BackupsToKeep = settings.Current.Storage.BackupsToKeep; Fonts.Use(settings.Current.Fonts); settings.Changed += () => Fonts.Use(settings.Current.Fonts);
-        var rewards = RewardBook.From(items, plates, behaviors, actions); bool had = db.GetSetting("rewards") != null; Restore(db, "rewards", rewards.Read); rewards.Changed += json => db.SetSetting("rewards", json);
+        Words = new WordFile(db, Path.GetDirectoryName(Path.GetFullPath(dbPath))!, ReadConfig("blocked-words.txt")); var rewards = RewardBook.From(items, plates, behaviors, actions); bool had = db.GetSetting("rewards") != null; Restore(db, "rewards", rewards.Read); rewards.Changed += json => db.SetSetting("rewards", json);
         // Rewards that are new in this version join a list saved by an older one, once.
         string[] known = had ? RewardBook.BeforeActions : []; Restore(db, "rewards_known", j => known = OstrichFarm.Core.Config.Json.Parse<string[]>(j, "known rewards")); var now = rewards.Offer(known); if (now.Length != known.Length) db.SetSetting("rewards_known", System.Text.Json.JsonSerializer.Serialize(now));
         var texts = new TextBook(worlds.AllTexts()); Restore(db, "texts", texts.Read); texts.Changed += json => db.SetSetting("texts", json); var book = new AlertBook(); Restore(db, "alerts", book.Read); book.Changed += json => db.SetSetting("alerts", json);
@@ -129,6 +129,8 @@ public sealed partial class Main : Node
             var session = new StreamSession(bus, sim, () => db.GetSetting("session"), json => db.SetSetting("session", json), since => db.PresentSince(since, settings.Current.Population.MaxActive)); Diagnostics.Step("Ostriches and vehicle");
 
             var alerts = new AlertHost(); root.AddChild(alerts); alerts.Setup(bus, settings, k.Alerts, sim, db, profiles, flock, assets, k.Cosmetics, id => rewards.Get(id)?.Title, k.Pages);
+            _ = new OwnerCommands(bus, sim, db, cosmetics, nameplates, settings.Current, new(OstrichStyles.All.Select(l => new Choosable(l.Id, l.Name)).ToList(), () => camera.Presets().Select(p => p.Preset.Name).ToList(), name => { if (camera.Presets().Select(p => p.Preset).FirstOrDefault(p => p.Name == name) is { } p) camera.Apply(p, true); }, profiles), () => k.Twitch.Account?.UserId,
+                name => db.Viewers(name, 50).Where(v => v.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(v => (ViewerRef?)new ViewerRef(v.Id, v.Name)).FirstOrDefault());
             var social = new SocialLife(bus, sim, settings.Current, RelationLevels.Load(ReadConfig("relationships.json")), db);
             var entries = new EntrySounds(bus, sim, nameplates, settings.Current); entries.Play += x => { if (alerts.PlayEntry(x) is { } no) GameLog.Warn("Sounds", no); };
             var sources = new FarmSources(); root.AddChild(sources); var low = new OverlayFarm(); root.AddChild(low); low.Setup(bus, settings, output, scene, new StripFlock(sim, shows, k.Behaviors, profiles, settings.Current, (ulong)DateTime.Now.Ticks + 2), assets, k.Cosmetics, nameplates, chat); output.Overlay = low.Picture; sources.Setup(settings, output, alerts, low);
@@ -174,7 +176,7 @@ public sealed partial class Main : Node
 
     public override void _Process(double delta)
     {
-        if (_base is not { } k) return; k.Live.Tick(delta); Updates.Tick(delta); if (_syncIn > 0 && (_syncIn -= delta) <= 0) k.Twitch.RequestSync();
+        if (_base is not { } k) return; k.Live.Tick(delta); Updates.Tick(delta); Words.Tick(delta); if (_syncIn > 0 && (_syncIn -= delta) <= 0) k.Twitch.RequestSync();
         if (_s == null) { if (!_opening) { k.Bus.Drain(); k.Settings.Tick(delta); } return; }
         ulong t = Time.GetTicksUsec(); float dt = (float)delta;
         _s.Simulation.CameraPosition = _s.Camera.Camera.GlobalPosition.ToNumerics(); _s.Simulation.IsNight = _s.Scene.Light.IsNight;

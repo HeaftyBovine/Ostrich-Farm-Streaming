@@ -20,6 +20,10 @@ public sealed record ViewerChatted(string MessageId, ViewerRef Viewer, string Te
     /// <summary>The message in pieces, with its emotes and mentions. Null when only the text is known.</summary>
     public IReadOnlyList<Simulation.ChatPart>? Parts { get; init; }
 }
+/// <summary>A message that begins like a command, from anybody, also from accounts without an ostrich. Login is the account name as Twitch states it.</summary>
+public sealed record ChatCommand(string MessageId, ViewerRef Viewer, string Login, string Text, EventOrigin Origin) : IGameEvent { public IReadOnlyList<Simulation.ChatPart>? Parts { get; init; } }
+/// <summary>What became of a command of the streamer.</summary>
+public sealed record CommandDone(string By, string Text, bool Ok) : IGameEvent;
 /// <summary>An incoming raid. Twitch reports the raider and a head count, not the names of the others.</summary>
 public sealed record RaidReceived(string RaidId, ViewerRef Raider, int Viewers, EventOrigin Origin) : IGameEvent;
 public enum SubscriptionKind { New, Resub, Gift }

@@ -15,7 +15,9 @@ public sealed class PlateCollection
     public int Version { get; private set; }
     public int SavedVersion { get; set; }
     /// <summary>The viewer's own choice. Null: decided automatically.</summary>
-    public string? Chosen { get => _chosen; set { if (_chosen != value) { _chosen = value; Version++; } } }
+    public string? Chosen { get => _chosen; set { if (_chosen != value || _lent != null) { _chosen = value; _lent = null; Version++; } } }
+    /// <summary>Shown without being owned, until another choice is made. Not saved.</summary>
+    public string? Lent { get => _lent; set { if (_lent != value) { _lent = value; Version++; } } } private string? _lent;
     /// <summary>As last seen in the viewer's chat badges.</summary>
     public ViewerRoles Roles { get => _roles; set { if (_roles != value) { _roles = value; Version++; } } }
     /// <summary>True during a viewer's first ever visit. Not saved.</summary>

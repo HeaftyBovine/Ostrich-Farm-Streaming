@@ -36,6 +36,7 @@ public sealed class GameSettings
     public TwitchSettings Twitch { get; set; } = new();
     public GraphicsSettings Graphics { get; set; } = new();
     public OverlaySettings Overlay { get; set; } = new();
+    public CommandSettings Commands { get; set; } = new();
     public AlertSettings Alerts { get; set; } = new();
     public SourceSettings Sources { get; set; } = new();
     public LayoutSettings Layout { get; set; } = new();
@@ -172,7 +173,7 @@ public sealed class EventSettings
     [System.Text.Json.Serialization.JsonIgnore] public bool AlwaysShowArrivals { get => GateCamera && GateFor == GateGuests.Everybody && GateDuring == GateDuringShow.PauseShow && GatePause == 0; set { if (value) (GateCamera, GateFor, GateDuring, GatePause) = (true, GateGuests.Everybody, GateDuringShow.PauseShow, 0); else (GateFor, GateDuring) = (GateGuests.WithPlate, GateDuringShow.Skip); } }
     public EntrySound EntrySound { get; set; } public string EntryFile { get; set; } = "builtin:chime"; public float EntryVolume { get; set; } = 0.6f; public bool EntryOnlyPlates { get; set; }
     public bool FenceShow { get; set; } = true; public bool FenceCamera { get; set; } = true; public string FencePreset { get; set; } = "Foreground"; /** <summary>Whoever the streamer sends up stays until they are freed or somebody else is waiting.</summary> */ public bool FenceStay { get; set; } = true; public float FenceSeconds { get; set; } = 30;
-    public int MessageLength { get; set; } = 200; public float BubbleTextSize { get; set; } = 1; public string BlockedWords { get; set; } = ""; public float SpotlightFade { get; set; } = 0.55f;
+    public int MessageLength { get; set; } = 200; public float BubbleTextSize { get; set; } = 1; public string BlockedWords { get; set; } = ""; /** <summary>The words from the file count as well.</summary> */ public bool WordList { get; set; } = true; [System.Text.Json.Serialization.JsonIgnore] public string Blocked => (WordList ? Simulation.SpeechText.WithList.ToString() : "") + BlockedWords; public float SpotlightFade { get; set; } = 0.55f;
     /// <summary>A turn to show the outfit whenever the ostrich on the fence has nothing to say.</summary>
     public bool Twirl { get; set; } = true; public float TwirlEvery { get; set; } = 6;
 }
@@ -223,8 +224,10 @@ public sealed class SourceSettings
 /// <summary>Sizes of the parts of the control window in pixels. 0 means automatic.</summary>
 /// <summary>Skip: a version the streamer does not want to be asked about again.</summary>
 public sealed class UpdateSettings { public bool Check { get; set; } = true; public string Skip { get; set; } = ""; }
-public sealed class LayoutSettings { /** <summary>Order of the parts of the dashboard, by title. Those not listed keep their place at the end.</summary> */ public List<string> Dashboard { get; set; } = new(); public float Navigation { get; set; } public float Settings { get; set; } public float Preview { get; set; } public List<string> Closed { get; set; } = new(); /** <summary>No picture of the farm in the control window. It is then only drawn for the broadcast window and OBS.</summary> */ public bool HidePreview { get; set; } public bool CloseToTray { get; set; } }
+public sealed class LayoutSettings { /** <summary>Order of the parts of the dashboard, by title. Those not listed keep their place at the end.</summary> */ public List<string> Dashboard { get; set; } = new(); public float Navigation { get; set; } public float Settings { get; set; } public float Preview { get; set; } public List<string> Closed { get; set; } = new(); /** <summary>No picture of the farm in the control window. It is then only drawn for the broadcast window and OBS.</summary> */ public bool HidePreview { get; set; } /** <summary>Lines to align with in the overlay editor.</summary> */ public bool Guides { get; set; } = true; public bool CloseToTray { get; set; } }
 public enum OverlayScenery { FrontFence, Nothing, Everything }
+/// <summary>Chat commands for the streamer. Developer: TooManyHooks, who made the app, may use them too.</summary>
+public sealed class CommandSettings { public bool Enabled { get; set; } = true; public bool Developer { get; set; } = true; }
 /// <summary>The bottom overlay. All sizes are factors. Active: the broadcast window shows it instead of the farm.</summary>
 public sealed class OverlaySettings
 {

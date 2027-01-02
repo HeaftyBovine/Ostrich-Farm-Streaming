@@ -104,7 +104,7 @@ public sealed class CelebrationDirector
         {
             _sim.Awaited.Remove(id); s.Stage = Stage.OnStage; s.OnStageAt = _sim.Time; var e = s.Event; var set = _settings.Events;
             // Time to land and find its balance, and for everybody to read the message first.
-            var words = s.Invited ? Said.Nothing : Said.From(e.Parts, e.Message, set.MessageLength, set.BlockedWords, _settings.Chat.Emotes); string said = words.Plain; s.NextTwirl = _sim.Time + (said == "" ? 2.5 : 4 + said.Length * 0.06);
+            var words = s.Invited ? Said.Nothing : Said.From(e.Parts, e.Message, set.MessageLength, set.Blocked, _settings.Chat.Emotes); string said = words.Plain; s.NextTwirl = _sim.Time + (said == "" ? 2.5 : 4 + said.Length * 0.06);
             if (!s.Invited) _bus.Publish(new CelebrationOnStage(e.EventId, id, e.Viewer.DisplayName, e.Kind, Title(e), said) { Said = words });
         }
         // Without a timer it makes way for the next in line: at once if the streamer sends somebody else, otherwise after the usual time.

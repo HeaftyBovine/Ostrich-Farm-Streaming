@@ -34,6 +34,7 @@ public sealed class NameplateService
     /// <summary>The plate to show, with its caption. Null means a plain name.</summary>
     public (NameplateDefinition Plate, string Caption)? Resolve(PlateCollection p)
     {
+        if (Catalog.Get(p.Lent) is { } lent) return With(lent, p);
         if (Catalog.Get(p.Chosen) is { } c && MayWear(p, c)) return With(c, p);
         if (p.Roles.HasFlag(ViewerRoles.Broadcaster)) return With(Catalog.Of(PlateKind.Broadcaster)[0], p);
         if (p.Roles.HasFlag(ViewerRoles.Moderator)) return With(Catalog.Of(PlateKind.Moderator)[0], p);

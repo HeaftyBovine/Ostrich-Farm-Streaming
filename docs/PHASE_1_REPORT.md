@@ -25,7 +25,7 @@ Measured on the test computer without drawing. The load on a graphics card is no
 
 Bugs found: settings under Events, Social forgotten after a restart; two ostriches for one viewer who had waited in line; an ostrich lost when picked up with the preview hidden; a broken character in a name closing the app; one damaged setting keeping all others from being read; closing the farm while its walking area was being made.
 
-Checks: 321 automated tests and 103 checks of the acceptance run pass. They include every theme with five accent colors on every page. 72 changes of world and 24 openings of the farm in a row left memory where it was.
+Checks: 321 automated tests and 103 checks of the acceptance run pass. They include every theme with five accent colors, and every page in every theme. 72 changes of world and 24 openings of the farm in a row left memory where it was.
 
 Not tried yet: OBS itself, sounds in OBS, a whole stream from start to end, and an update from inside the app. The rc.4 log from the streaming PC shows a start without errors and a connection to Twitch.
 

@@ -54,7 +54,8 @@ public partial class OstrichFigure : Node3D
     private float _grow = 1;
     /// <summary>Larger or smaller than this ostrich normally is, reached within a moment.</summary>
     public void GrowTo(float size, float dt) { if (_grow == size) return; _grow = Mathf.Lerp(_grow, size, 1 - Mathf.Exp(-5 * dt)); if (Math.Abs(_grow - size) < 0.005f) _grow = size; Resize(); }
-    private void Resize() { var a = Profile.Appearance; Scale = new Vector3(a.BodyScale, a.BodyScale * a.HeightScale, a.BodyScale) * _grow; }
+    private void Resize() { var a = Profile.Appearance; Scale = new Vector3(a.BodyScale, a.BodyScale * a.HeightScale, a.BodyScale) * _grow; Grown(_grow); }
+    protected virtual void Grown(float by) { }
 
     private void Refresh()
     {
@@ -117,6 +118,8 @@ public sealed partial class OstrichView : OstrichFigure
         Paint();
     }
 
+    /// <summary>The name keeps the size it has beside the others.</summary>
+    protected override void Grown(float by) => _tag.Scale = Vector3.One / by;
     protected override bool Fading => _faded > 0.001f;
     // The name moves up to clear tall hats and balloons.
     protected override void Dressed() { _tag.Position = new Vector3(0, Top + 0.17f, 0.35f); }

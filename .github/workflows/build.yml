@@ -1,10 +1,9 @@
 name: Build
-# Every push is tested. Actions > Build > Run workflow, or a tag such as v1.0.0, also builds the program and the installer and puts
+# Every push is tested. Actions > Build > Run workflow also builds the program and the installer and puts
 # them into a draft release, which nobody sees until you publish it on GitHub. How it works: docs/RELEASING.md
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
